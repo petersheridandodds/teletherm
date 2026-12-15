@@ -127,8 +127,9 @@ def load_station_daily(path):
     """
     Return (years, tmax, tmin, weekly): years is the full calendar-year
     range, tmax/tmin are arrays shaped (nyears, 365) with NaN for missing,
-    and weekly is {"tmax": [...], "tmin": [...]} with one 52-character hex
-    string per year giving each week's fraction of days present.
+    and weekly is {"tmax": [...], "tmin": [...], "both": [...]} with one
+    52-character hex string per year giving each week's fraction of days
+    present ("both": days with an error-free high and low).
     """
     rows = []
     with open(path, newline="") as handle:
@@ -155,7 +156,8 @@ def load_station_daily(path):
     tmax = np.full((len(years), DAYS), np.nan)
     tmin = np.full((len(years), DAYS), np.nan)
     weekly_valid = {"tmax": np.zeros((len(years), WEEKS), dtype=int),
-                    "tmin": np.zeros((len(years), WEEKS), dtype=int)}
+                    "tmin": np.zeros((len(years), WEEKS), dtype=int),
+                    "both": np.zeros((len(years), WEEKS), dtype=int)}
     for year_text, month_text, day_text, tmax_text, tmin_text in rows:
         year = int(year_text)
         if year not in index:
@@ -166,6 +168,8 @@ def load_station_daily(path):
             weekly_valid["tmax"][i, week - 1] += 1
         if tmin_text != "":
             weekly_valid["tmin"][i, week - 1] += 1
+        if tmax_text != "" and tmin_text != "":
+            weekly_valid["both"][i, week - 1] += 1
         doy = day_of_year(int(month_text), int(day_text))
         if doy == 0:
             continue
@@ -173,8 +177,8 @@ def load_station_daily(path):
             tmax[i, doy - 1] = float(tmax_text)
         if tmin_text != "":
             tmin[i, doy - 1] = float(tmin_text)
-    weekly = {"tmax": [], "tmin": []}
-    for element in ("tmax", "tmin"):
+    weekly = {"tmax": [], "tmin": [], "both": []}
+    for element in ("tmax", "tmin", "both"):
         for i, year in enumerate(years):
             chars = []
             for week in range(1, WEEKS + 1):

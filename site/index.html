@@ -112,6 +112,26 @@
   .masthead nav a:hover {
     color: var(--ink);
   }
+  .masthead nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem 0;
+  }
+  .seg.small {
+    margin-left: 1.2rem;
+    font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 0.82rem;
+    vertical-align: middle;
+  }
+  .seg.small button {
+    padding: 0.22rem 0.55rem;
+    min-width: 0;
+  }
+  /* basic mode: only the header and the main figure */
+  body[data-mode="basic"] .advanced {
+    display: none;
+  }
   .station-head {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -349,7 +369,7 @@
     fill: var(--ghost);
   }
   .chart .cov-cell {
-    fill: var(--lamp);
+    fill: var(--ink);
     shape-rendering: crispEdges;
   }
   .chart .label {
@@ -443,6 +463,15 @@
       <a href="coverage/">Station coverage</a>
       <a href="about.html">About</a>
       <a href="https://arxiv.org/abs/1508.05938">The paper</a>
+      <span class="seg small" id="modeSeg" role="group" aria-label="Page detail">
+        <button type="button" data-mode="basic" aria-pressed="true">Basic</button>
+        <button type="button" data-mode="advanced">Advanced</button>
+      </span>
+      <span class="seg small" id="themeSeg" role="group" aria-label="Colour theme">
+        <button type="button" data-theme="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-theme="light">Light</button>
+        <button type="button" data-theme="dark">Dark</button>
+      </span>
     </nav>
   </header>
 
@@ -466,7 +495,7 @@
       </div>
       <p class="status" id="status"></p>
     </div>
-    <svg class="clock" id="clock" viewBox="0 0 200 200" role="img" aria-label="Year clock"></svg>
+    <svg class="clock advanced" id="clock" viewBox="0 0 200 200" role="img" aria-label="Year clock"></svg>
   </section>
 
   <figure>
@@ -474,7 +503,7 @@
     <figcaption id="mainCaption"></figcaption>
   </figure>
 
-  <div class="panels">
+  <div class="panels advanced">
     <figure>
       <svg class="chart" id="tempChart" viewBox="0 0 540 260"></svg>
       <figcaption>Teletherm temperatures: the average high on the Summer Teletherm and the average low on the Winter Teletherm, for each window.</figcaption>
@@ -489,9 +518,9 @@
     </figure>
   </div>
 
-  <figure>
-    <svg class="chart" id="covChart" viewBox="0 0 1100 440"></svg>
-    <figcaption>Data coverage, week by week: each column is a year, each row a week from January at the top to December at the bottom, shaded by the share of days with an error-free high (upper panel) and low (lower panel). The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
+  <figure class="advanced">
+    <svg class="chart" id="covChart" viewBox="0 0 1100 880"></svg>
+    <figcaption>Missing data, week by week: each column is a year, each row a week from January at the top to December at the bottom, shaded by the share of days with an error or no reading in at least one of the daily high and low. The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
   </figure>
 
   <footer>
@@ -1004,82 +1033,83 @@
     var svg = d3.select("#covChart");
     svg.selectAll("*").remove();
     var Wd = 1100;
-    var Hd = 440;
+    var Hd = 880;
     var margin = { top: 6, right: 12, bottom: 24, left: 44 };
-    var gap = 14;
-    var panelH = (Hd - margin.top - margin.bottom - gap) / 2;
+    var panelH = Hd - margin.top - margin.bottom;
     var weeks = 52;
     var x = d3.scaleLinear().domain([state.axisYear0 - 0.5, state.axisYear1 + 0.5]).range([margin.left, Wd - margin.right]);
     var cw = x(state.axisYear0 + 1) - x(state.axisYear0);
     var rh = panelH / weeks;
     var weekly = st.coverage_weekly;
+    var top = margin.top;
+    var y = function (week) { return top + (week - 1) * rh; };
 
-    ["tmax", "tmin"].forEach(function (key, row) {
-      var top = margin.top + row * (panelH + gap);
-      var y = function (week) { return top + (week - 1) * rh; };
-      svg.append("rect").attr("class", "plot-bg")
-        .attr("x", margin.left).attr("y", top)
-        .attr("width", Wd - margin.left - margin.right).attr("height", panelH);
-      if (weekly) {
-        var strings = weekly[key];
-        var k;
-        var w;
-        for (k = 0; k < strings.length; k += 1) {
-          var year = st.year0 + k;
-          if (year < state.axisYear0 || year > state.axisYear1) {
+    svg.append("rect").attr("class", "plot-bg")
+      .attr("x", margin.left).attr("y", top)
+      .attr("width", Wd - margin.left - margin.right).attr("height", panelH);
+
+    // missing = 1 - fraction of days with both an error-free high and low
+    var missingLevel = function (k, w) {
+      var both = weekly.both ? parseInt(weekly.both[k].charAt(w), 16)
+        : Math.min(parseInt(weekly.tmax[k].charAt(w), 16), parseInt(weekly.tmin[k].charAt(w), 16));
+      return 15 - both;
+    };
+
+    if (weekly) {
+      var k;
+      var w;
+      for (k = 0; k < weekly.tmax.length; k += 1) {
+        var year = st.year0 + k;
+        if (year < state.axisYear0 || year > state.axisYear1) {
+          continue;
+        }
+        for (w = 0; w < weeks; w += 1) {
+          var missing = missingLevel(k, w);
+          if (missing === 0) {
             continue;
           }
-          var hex = strings[k];
-          for (w = 0; w < weeks; w += 1) {
-            var level = parseInt(hex.charAt(w), 16);
-            if (level === 0) {
-              continue;
-            }
-            svg.append("rect").attr("class", "cov-cell")
-              .attr("x", x(year - 0.5)).attr("y", y(w + 1))
-              .attr("width", cw).attr("height", rh)
-              .attr("fill-opacity", 0.15 + 0.85 * level / 15);
-          }
+          svg.append("rect").attr("class", "cov-cell")
+            .attr("x", x(year - 0.5)).attr("y", y(w + 1))
+            .attr("width", cw).attr("height", rh)
+            .attr("fill-opacity", 0.12 + 0.88 * missing / 15);
         }
       }
-      // month ticks on the left: first week of each month
-      var m;
-      for (m = 0; m < 12; m += 1) {
-        var firstWeek = Math.min(weeks, Math.floor((MONTH_STARTS[m] - 1) / 7) + 1);
-        svg.append("line").attr("class", "month")
-          .attr("x1", margin.left).attr("x2", Wd - margin.right)
-          .attr("y1", y(firstWeek)).attr("y2", y(firstWeek));
-        svg.append("text").attr("class", "axis").append("tspan")
-          .attr("x", margin.left - 6).attr("y", y(firstWeek) + rh * 2.2 + 2).attr("text-anchor", "end")
-          .text(MONTH_SHORT[m].charAt(0));
-      }
-      svg.append("text").attr("class", "label")
-        .attr("x", Wd - margin.right - 6).attr("y", top + 13).attr("text-anchor", "end")
-        .text(row === 0 ? "Daily highs" : "Daily lows");
-    });
+    }
+    var m;
+    for (m = 0; m < 12; m += 1) {
+      var firstWeek = Math.min(weeks, Math.floor((MONTH_STARTS[m] - 1) / 7) + 1);
+      svg.append("line").attr("class", "month")
+        .attr("x1", margin.left).attr("x2", Wd - margin.right)
+        .attr("y1", y(firstWeek)).attr("y2", y(firstWeek));
+      svg.append("text").attr("class", "axis").append("tspan")
+        .attr("x", margin.left - 6).attr("y", y(firstWeek) + rh * 2.2 + 2).attr("text-anchor", "end")
+        .text(MONTH_SHORT[m]);
+    }
+    svg.append("text").attr("class", "label")
+      .attr("x", Wd - margin.right - 6).attr("y", top + 14).attr("text-anchor", "end")
+      .text("Darker: more days missing a high or a low");
     svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (Hd - margin.bottom) + ")")
       .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")));
 
-    // hover: year, week, and the two fractions
-    var hover = svg.append("rect").attr("fill", "none").attr("stroke", "var(--ink)").attr("stroke-width", 1)
+    var hover = svg.append("rect").attr("fill", "none").attr("stroke", "var(--summer)").attr("stroke-width", 1.2)
       .attr("width", cw).attr("height", rh).style("display", "none").style("pointer-events", "none");
     svg.on("pointermove", function (event) {
       var pt = d3.pointer(event, svg.node());
       var yr = Math.round(x.invert(pt[0]));
       var k = yr - st.year0;
-      var row = pt[1] >= margin.top + panelH + gap ? 1 : 0;
-      var top = margin.top + row * (panelH + gap);
       var week = Math.floor((pt[1] - top) / rh) + 1;
       if (!weekly || k < 0 || k >= weekly.tmax.length || week < 1 || week > weeks) {
         tip.style.display = "none";
         hover.style("display", "none");
         return;
       }
-      hover.attr("x", x(yr - 0.5)).attr("y", top + (week - 1) * rh).style("display", null);
+      hover.attr("x", x(yr - 0.5)).attr("y", y(week)).style("display", null);
       var hi = Math.round(100 * parseInt(weekly.tmax[k].charAt(week - 1), 16) / 15);
       var lo = Math.round(100 * parseInt(weekly.tmin[k].charAt(week - 1), 16) / 15);
+      var miss = Math.round(100 * missingLevel(k, week - 1) / 15);
       var dayStart = (week - 1) * 7 + 1;
-      tip.innerHTML = "<b>" + yr + ", week " + week + "</b> (from " + dayLabel(dayStart) + ")<br>highs " + hi + "% · lows " + lo + "% of days";
+      tip.innerHTML = "<b>" + yr + ", week " + week + "</b> (from " + dayLabel(dayStart) + ")<br>" +
+        miss + "% of days missing a high or a low<br>highs present " + hi + "%, lows present " + lo + "%";
       tip.style.display = "block";
       tip.style.left = (event.clientX + 14) + "px";
       tip.style.top = (event.clientY + 14) + "px";
@@ -1244,9 +1274,53 @@
     }, { timeout: 8000 });
   }
 
+  // ---- mode and theme -----------------------------------------------------
+
+  function readSetting(key, fallback) {
+    try {
+      return localStorage.getItem(key) || fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeSetting(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {
+      // storage unavailable; the choice just doesn't persist
+    }
+  }
+
+  function applyMode(mode) {
+    document.body.setAttribute("data-mode", mode);
+    d3.selectAll("#modeSeg button").attr("aria-pressed", function () {
+      return this.dataset.mode === mode ? "true" : "false";
+    });
+    writeSetting("teletherm-mode", mode);
+  }
+
+  function applyTheme(theme) {
+    if (theme === "auto") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+    d3.selectAll("#themeSeg button").attr("aria-pressed", function () {
+      return this.dataset.theme === theme ? "true" : "false";
+    });
+    writeSetting("teletherm-theme", theme);
+  }
+
   // ---- wiring -------------------------------------------------------------
 
   function wire() {
+    d3.selectAll("#modeSeg button").on("click", function () {
+      applyMode(this.dataset.mode);
+    });
+    d3.selectAll("#themeSeg button").on("click", function () {
+      applyTheme(this.dataset.theme);
+    });
     el("search").addEventListener("input", function () {
       searchText(this.value);
     });
@@ -1284,6 +1358,9 @@
       }
     });
   }
+
+  applyMode(readSetting("teletherm-mode", "basic"));
+  applyTheme(readSetting("teletherm-theme", "auto"));
 
   d3.json("data/summary.json?t=" + Math.floor(Date.now() / 600000)).then(function (summary) {
     state.summary = summary;
