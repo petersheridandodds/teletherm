@@ -1,15 +1,14 @@
 #!/usr/bin/env zsh
-## One command to bring this machine level with GitHub.
+## Bring this machine level with GitHub. Nothing is committed from here.
 ##
-##   On the Mac:   commit any local changes and push.
-##   On silk:      pull, rebuild what the pull changed, publish the site.
+##   Mac:   pull.
+##   silk:  pull, rebuild what the pull changed, publish the site.
 ##
 ## Usage:
-##   ./update.sh                 Mac: commit+push with a generic message; silk: pull and deploy
-##   ./update.sh "message"       Mac: commit with this message, then push
-##   ./update.sh --full          silk: also rerun the parse (needed after parse_ghcnd_hcn.py changes)
+##   ./update.sh           pull (and, on silk, deploy)
+##   ./update.sh --full    silk: also rerun the parse and everything after it
 ##
-## Which machine: silk is the one with ~/www/teletherm; everything else is treated as the Mac.
+## silk is recognised by ~/www/teletherm; any other machine just pulls.
 
 set -e
 
@@ -17,53 +16,54 @@ cd "$(dirname "$0")"
 export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
 webroot="$HOME/www/teletherm"
 
-if [[ -d "$webroot" ]]
+## Local edits would block a fast-forward pull; say so rather than guess.
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]
 then
-    ## ---------------- silk: pull and deploy ----------------
-    before=$(git rev-parse HEAD)
-    git pull --ff-only
-    after=$(git rev-parse HEAD)
-    changed=$(git diff --name-only "$before" "$after")
-
-    if [[ "$1" == "--full" ]] || print -r -- "$changed" | grep -q '^data/'
-    then
-        echo "parse scripts changed: reparsing"
-        (cd data && python3 parse_ghcnd_hcn.py)
-        cp data/raw/ghcnd-version.txt data/parsed/ghcnd-version.txt
-        changed="analysis/"
-    fi
-
-    cd analysis
-    if print -r -- "$changed" | grep -q 'analysis/make_coverage_json.py\|^data/\|analysis/$'
-    then
-        python3 make_coverage_json.py
-    fi
-    if print -r -- "$changed" | grep -q 'analysis/teletherm.py\|^data/\|analysis/$'
-    then
-        python3 teletherm.py
-    fi
-    if [[ -f ../data/raw/zcta_gazetteer.zip && ! -f ../site/data/zips.json ]]
-    then
-        python3 make_zips_json.py
-    fi
-    if [[ -f ../data/raw/places_gazetteer.zip && ! -f ../site/data/places.json ]]
-    then
-        python3 make_places_json.py
-    fi
-    cd ..
-
-    rsync -a --delete site/ "$webroot/"
-    echo "deployed $(git rev-parse --short HEAD) to $webroot"
-else
-    ## ---------------- Mac: commit and push ----------------
-    message="${1:-Update}"
-    if [[ -n "$(git status --porcelain)" ]]
-    then
-        git add -A
-        git commit -m "$message"
-    else
-        echo "nothing to commit"
-    fi
-    git push
-    echo "pushed $(git rev-parse --short HEAD)"
+    echo "local changes present; not pulling over them:" >&2
+    git status --short --untracked-files=no >&2
+    echo "stash or discard them (git stash / git checkout -- <file>) and rerun" >&2
+    exit 1
 fi
+
+before=$(git rev-parse HEAD)
+git pull --ff-only
+after=$(git rev-parse HEAD)
+
+if [[ ! -d "$webroot" ]]
+then
+    echo "up to date at $(git rev-parse --short HEAD)"
+    exit 0
+fi
+
+## ---------------- silk: rebuild and deploy ----------------
+changed=$(git diff --name-only "$before" "$after")
+
+if [[ "$1" == "--full" ]] || print -r -- "$changed" | grep -q '^data/'
+then
+    echo "parse scripts changed: reparsing"
+    (cd data && python3 parse_ghcnd_hcn.py)
+    cp data/raw/ghcnd-version.txt data/parsed/ghcnd-version.txt
+    changed="analysis/"
+fi
+
+cd analysis
+if print -r -- "$changed" | grep -q 'analysis/make_coverage_json.py\|^analysis/$'
+then
+    python3 make_coverage_json.py
+fi
+if print -r -- "$changed" | grep -q 'analysis/teletherm.py\|^analysis/$'
+then
+    python3 teletherm.py
+fi
+if [[ -f ../data/raw/zcta_gazetteer.zip && ! -f ../site/data/zips.json ]]
+then
+    python3 make_zips_json.py
+fi
+if [[ -f ../data/raw/places_gazetteer.zip && ! -f ../site/data/places.json ]]
+then
+    python3 make_places_json.py
+fi
+cd ..
+
+rsync -a --delete site/ "$webroot/"
+echo "deployed $(git rev-parse --short HEAD) to $webroot"
