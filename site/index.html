@@ -158,11 +158,29 @@
   .verdict b {
     font-weight: 600;
   }
-  .verdict .s {
+  .verdict .for {
+    margin: 0 0 0.3rem;
+  }
+  .verdict ul.season {
+    list-style: none;
+    margin: 0 0 0.6rem;
+    padding: 0 0 0 0.9rem;
+    border-left: 3px solid var(--period);
+  }
+  .verdict ul.season li {
+    margin: 0.1rem 0;
+  }
+  .verdict li.s b {
     color: var(--summer);
   }
-  .verdict .w {
+  .verdict li.w b {
     color: var(--winter);
+  }
+  .verdict ul.season:has(li.s) {
+    border-left-color: var(--summer);
+  }
+  .verdict ul.season:has(li.w) {
+    border-left-color: var(--winter);
   }
   .picker {
     display: flex;
@@ -292,6 +310,39 @@
     fill: var(--ink-soft);
     font-size: 9px;
     font-family: system-ui, -apple-system, sans-serif;
+  }
+  .notes {
+    display: grid;
+    gap: 0.9rem;
+    margin: 1rem 0 0.5rem;
+  }
+  .note {
+    border: 1px solid var(--plot-edge);
+    border-left: 4px solid var(--period);
+    background: var(--plot-bg);
+    border-radius: 6px;
+    padding: 0.8rem 1.1rem;
+    max-width: 78ch;
+  }
+  .note p {
+    margin: 0;
+  }
+  .note p + p {
+    margin-top: 0.6rem;
+  }
+  .note.lead {
+    font-size: 1.15rem;
+    line-height: 1.5;
+    border-left-color: var(--summer);
+  }
+  .note.lead b {
+    font-weight: 600;
+  }
+  .note.lead p + p b {
+    color: var(--winter);
+  }
+  .note.lead p:first-child b {
+    color: var(--summer);
   }
   figure {
     margin: 1.25rem 0 0;
@@ -479,7 +530,7 @@
     <div>
       <h1 id="stationName">Loading a station…</h1>
       <p class="station-meta" id="stationMeta"></p>
-      <p class="verdict" id="verdict"></p>
+      <div class="verdict" id="verdict"></div>
       <div class="picker">
         <input type="search" id="search" placeholder="Town, state, or zip code" autocomplete="off" aria-label="Find a station">
         <button type="button" id="locateButton">Use my location</button>
@@ -500,8 +551,20 @@
 
   <figure>
     <svg class="chart" id="mainChart" viewBox="0 0 1100 560"></svg>
-    <figcaption id="mainCaption"></figcaption>
   </figure>
+
+  <section class="notes">
+    <div class="note lead">
+      <p><b>The Teletherm</b> is the day of the year that is, on average, the hottest or the coldest at a given place. These dates vary both over time and geographically, sometimes sharply.</p>
+      <p><b>The Teletherm Period</b> is the range of days where the temperature is basically as hot or cold as the Teletherm. Because climate is complicated, places can have more than one Teletherm Period.</p>
+    </div>
+    <div class="note">
+      <p id="mainCaption"></p>
+    </div>
+    <div class="note">
+      <p>Data: NOAA GHCN-Daily, Historical Climatology Network subset<span id="provenance"></span>.</p>
+    </div>
+  </section>
 
   <div class="panels advanced">
     <figure>
@@ -524,11 +587,7 @@
   </figure>
 
   <footer>
-    <p>
-      The Teletherm is the day of the year that is, on average, the hottest or the coldest at a given place.
-      It is not the solstice, and it moves.
-      Data: NOAA GHCN-Daily, Historical Climatology Network subset<span id="provenance"></span>.
-    </p>
+    <p>Teletherm, from the Computational Story Lab at the University of Vermont.</p>
   </footer>
 </main>
 <div class="tip" id="tip"></div>
@@ -683,6 +742,29 @@
     return null;
   }
 
+  // circular span from the start of the first period to the end of the last
+  function periodSpan(periods) {
+    var a = periods[0][0];
+    var b = periods[periods.length - 1][1];
+    return { start: a, end: b, days: ((b - a + DAYS) % DAYS) + 1 };
+  }
+
+  function seasonLines(t, season, cls) {
+    if (!t) {
+      return '<li class="' + cls + '">No ' + season + ' Teletherm for this window: not enough data.</li>';
+    }
+    var span = periodSpan(t.p);
+    var n = t.p.length;
+    var hot = season === "Summer";
+    var lines = [];
+    lines.push('<li class="' + cls + '"><b>' + season + ' Teletherm:</b> The ' + (hot ? "hottest" : "coldest") +
+      " day on average was " + dayLabel(t.d) + ".</li>");
+    lines.push('<li class="' + cls + '">The ' + (hot ? "hottest" : "coldest") + " period ran from " +
+      dayLabel(span.start) + " to " + dayLabel(span.end) + " (" + span.days + " days).</li>");
+    lines.push('<li class="' + cls + ' advanced">There ' + (n === 1 ? "was 1 " + season + " Teletherm Period" : "were " + n + " " + season + " Teletherm Periods") + ".</li>");
+    return lines.join("");
+  }
+
   function renderVerdict(recs) {
     var v = el("verdict");
     var r = latestComplete(recs);
@@ -692,9 +774,9 @@
     }
     var start = r.y - state.windowYears + 1;
     v.innerHTML =
-      "Over " + start + "–" + r.y + ", the hottest day on average was " +
-      '<b class="s">' + dayLabel(r.s.d) + "</b> (" + fmtTemp(r.s.t) + " high) and the coldest was " +
-      '<b class="w">' + dayLabel(r.w.d) + "</b> (" + fmtTemp(r.w.t) + " low).";
+      '<p class="for">For ' + start + "–" + r.y + ":</p>" +
+      '<ul class="season">' + seasonLines(r.s, "Summer", "s") + "</ul>" +
+      '<ul class="season">' + seasonLines(r.w, "Winter", "w") + "</ul>";
   }
 
   // ---- clock --------------------------------------------------------------
