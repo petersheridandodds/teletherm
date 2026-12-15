@@ -598,7 +598,7 @@
   </div>
 
   <figure class="advanced">
-    <svg class="chart" id="covChart" viewBox="0 0 1100 910"></svg>
+    <svg class="chart" id="covChart" viewBox="0 0 1100 880"></svg>
     <figcaption>Missing data, week by week: each column is a year, each row a week from January at the top to December at the bottom, coloured by the share of days with an error-free high and low, from dark (none) through amber to cream (every day). Grey columns are years with no record at all. The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
   </figure>
 
@@ -745,7 +745,7 @@
     .clamp(true);
 
   // grey columns for years with no record, each run labelled "no data"
-  function drawNoRecordColumns(svg, x, yTop, height) {
+  function drawNoRecordColumns(svg, x, yTop, height, keyOffsetX) {
     var runs = [];
     var year;
     var run = null;
@@ -767,12 +767,12 @@
     });
     if (runs.length > 0) {
       // key above the top-left corner of the plot
-      var keyX = x(state.axisYear0 - 0.5);
+      var keyX = x(state.axisYear0 - 0.5) + (keyOffsetX || 0);
       var keyY = yTop - 8;
       svg.append("rect").attr("class", "no-record")
         .attr("x", keyX).attr("y", keyY - 11).attr("width", 14).attr("height", 11);
       svg.append("text").attr("class", "no-data-label")
-        .attr("x", keyX + 20).attr("y", keyY).text("No Data");
+        .attr("x", keyX + 20).attr("y", keyY).text("No recordings");
     }
   }
 
@@ -1185,8 +1185,8 @@
     var svg = d3.select("#covChart");
     svg.selectAll("*").remove();
     var Wd = 1100;
-    var Hd = 910;
-    var margin = { top: 26, right: 12, bottom: 54, left: 44 };
+    var Hd = 880;
+    var margin = { top: 26, right: 12, bottom: 24, left: 44 };
     var panelH = Hd - margin.top - margin.bottom;
     var weeks = 52;
     var x = d3.scaleLinear().domain([state.axisYear0 - 0.5, state.axisYear1 + 0.5]).range([margin.left, Wd - margin.right]);
@@ -1199,7 +1199,26 @@
     svg.append("rect").attr("class", "plot-bg")
       .attr("x", margin.left).attr("y", top)
       .attr("width", Wd - margin.left - margin.right).attr("height", panelH);
-    drawNoRecordColumns(svg, x, top, panelH);
+
+    // key row above the plot: colour bar, then the no-recordings swatch
+    var legendW = 140;
+    var keyY = top - 19;
+    var cursor = margin.left;
+    var legendText = svg.append("text").attr("class", "no-data-label").attr("x", cursor).attr("y", keyY + 9)
+      .text("Share of days with both readings: none");
+    cursor += 262;
+    var steps = 32;
+    var i;
+    for (i = 0; i < steps; i += 1) {
+      svg.append("rect")
+        .attr("x", cursor + i * legendW / steps).attr("y", keyY)
+        .attr("width", legendW / steps + 0.5).attr("height", 11)
+        .attr("fill", coverageColor(i / (steps - 1)));
+    }
+    cursor += legendW + 6;
+    svg.append("text").attr("class", "no-data-label").attr("x", cursor).attr("y", keyY + 9).text("all");
+    cursor += 40;
+    drawNoRecordColumns(svg, x, top, panelH, cursor - margin.left);
 
     // missing = 1 - fraction of days with both an error-free high and low
     var missingLevel = function (k, w) {
@@ -1238,21 +1257,6 @@
         .attr("x", margin.left - 6).attr("y", y(firstWeek) + rh * 2.2 + 2).attr("text-anchor", "end")
         .text(MONTH_SHORT[m]);
     }
-    // legend: a viridis bar from no days to all days, plus the no-record grey
-    var legendW = 160;
-    var legendX = Wd - margin.right - legendW;
-    var legendY = Hd - 18;
-    var steps = 32;
-    var i;
-    for (i = 0; i < steps; i += 1) {
-      svg.append("rect")
-        .attr("x", legendX + i * legendW / steps).attr("y", legendY)
-        .attr("width", legendW / steps + 0.5).attr("height", 10)
-        .attr("fill", coverageColor(i / (steps - 1)));
-    }
-    svg.append("text").attr("class", "legend-label").attr("x", legendX - 8).attr("y", legendY + 9).attr("text-anchor", "end").text("share of days with both readings: none");
-    svg.append("text").attr("class", "legend-label").attr("x", legendX + legendW + 6).attr("y", legendY + 9).text("all");
-
     svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (Hd - margin.bottom) + ")")
       .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")));
 
