@@ -1,0 +1,15 @@
+## generated data: rebuilt by run_pipeline.sh
+data/raw/
+data/parsed/
+site/data/
+
+## logs and scratch
+pipeline.log
+cron.log
+__pycache__/
+*.pyc
+.DS_Store
+
+## MATLAB
+*.asv
+*.mat

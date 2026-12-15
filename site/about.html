@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>About the Teletherm</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f3f2ed;
+    --ink: #15213a;
+    --ink-soft: #5b657c;
+    --rule: #cfd3d8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0e1524;
+      --ink: #e9e6dc;
+      --ink-soft: #9aa3b8;
+      --rule: #2a3550;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0e1524;
+    --ink: #e9e6dc;
+    --ink-soft: #9aa3b8;
+    --rule: #2a3550;
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  main {
+    max-width: 68ch;
+    margin: 0 auto;
+    padding: 1.25rem 1.25rem 3rem;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 0.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .masthead a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .masthead .brand {
+    font-size: 1.5rem;
+  }
+  .masthead nav a {
+    color: var(--ink-soft);
+    margin-left: 1.2rem;
+    font-size: 0.95rem;
+  }
+  h1 {
+    font-weight: 500;
+    font-size: 1.9rem;
+    margin: 0 0 1rem;
+  }
+  h2 {
+    font-weight: 500;
+    font-size: 1.3rem;
+    margin: 1.8rem 0 0.4rem;
+  }
+  a {
+    color: inherit;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <a class="brand" href="./">Teletherm</a>
+    <nav><a href="coverage/">Station coverage</a><a href="https://arxiv.org/abs/1508.05938">The paper</a></nav>
+  </header>
+  <h1>About</h1>
+  <p>TODO: What the Teletherm is, why it isn't the solstice, how it is computed, the hibernate parties, who made this, and how to cite the paper.</p>
+  <h2>Data</h2>
+  <p>Daily high and low temperatures for the 1,218 stations of the US Historical Climatology Network, as carried in NOAA's GHCN-Daily archive. Updated monthly.</p>
+  <h2>Method</h2>
+  <p>TODO: Window lengths, Gaussian smoothing, the 80% coverage rule, the Teletherm period criterion, July–June winters.</p>
+</main>
+</body>
+</html>
