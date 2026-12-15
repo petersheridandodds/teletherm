@@ -36,6 +36,7 @@ Usage (from analysis/):
     python3 teletherm.py USW00014742 ...   just these
 """
 
+import calendar
 import csv
 import datetime
 import json
@@ -99,10 +100,35 @@ def circular_smooth(values, window):
     return np.convolve(padded, window, mode="valid")
 
 
+WEEKS = 52
+
+
+def week_of_year(year, month, day):
+    """
+    1-based week of the year for the coverage grid.  Weeks are 7 days from
+    Jan 1, except that week 52 takes days 358-365 (8 days) and, in a leap
+    year, Feb 29 joins Feb 28's week (so that week has 8 days too).
+    """
+    doy_365 = day_of_year(month, day)
+    if doy_365 == 0:
+        doy_365 = day_of_year(2, 28)
+    return min(WEEKS, (doy_365 - 1) // 7 + 1)
+
+
+def days_in_week(year, week):
+    if week == WEEKS:
+        return 8
+    if week == week_of_year(year, 2, 28) and calendar.isleap(year):
+        return 8
+    return 7
+
+
 def load_station_daily(path):
     """
-    Return (years, tmax, tmin): years is a sorted array of calendar years,
-    tmax/tmin are arrays shaped (nyears, 365) with NaN for missing.
+    Return (years, tmax, tmin, weekly): years is the full calendar-year
+    range, tmax/tmin are arrays shaped (nyears, 365) with NaN for missing,
+    and weekly is {"tmax": [...], "tmin": [...]} with one 52-character hex
+    string per year giving each week's fraction of days present.
     """
     rows = []
     with open(path, newline="") as handle:
@@ -128,19 +154,34 @@ def load_station_daily(path):
     index = {y: i for i, y in enumerate(years)}
     tmax = np.full((len(years), DAYS), np.nan)
     tmin = np.full((len(years), DAYS), np.nan)
+    weekly_valid = {"tmax": np.zeros((len(years), WEEKS), dtype=int),
+                    "tmin": np.zeros((len(years), WEEKS), dtype=int)}
     for year_text, month_text, day_text, tmax_text, tmin_text in rows:
-        doy = day_of_year(int(month_text), int(day_text))
-        if doy == 0:
-            continue
         year = int(year_text)
         if year not in index:
             continue
         i = index[year]
+        week = week_of_year(year, int(month_text), int(day_text))
+        if tmax_text != "":
+            weekly_valid["tmax"][i, week - 1] += 1
+        if tmin_text != "":
+            weekly_valid["tmin"][i, week - 1] += 1
+        doy = day_of_year(int(month_text), int(day_text))
+        if doy == 0:
+            continue
         if tmax_text != "":
             tmax[i, doy - 1] = float(tmax_text)
         if tmin_text != "":
             tmin[i, doy - 1] = float(tmin_text)
-    return np.array(years), tmax, tmin
+    weekly = {"tmax": [], "tmin": []}
+    for element in ("tmax", "tmin"):
+        for i, year in enumerate(years):
+            chars = []
+            for week in range(1, WEEKS + 1):
+                fraction = weekly_valid[element][i, week - 1] / days_in_week(year, week)
+                chars.append("0123456789abcdef"[min(15, int(round(fraction * 15)))])
+            weekly[element].append("".join(chars))
+    return np.array(years), tmax, tmin, weekly
 
 
 def july_june_years(years, values):
@@ -295,7 +336,7 @@ def coverage_hex(values):
     return "".join("0123456789abcdef"[int(round(f * 15))] for f in fractions)
 
 
-def compute_station(station, years, tmax, tmin, smoother):
+def compute_station(station, years, tmax, tmin, smoother, weekly=None):
     winter_years, tmin_shifted = july_june_years(years, tmin)
     out = {
         "id": station["id"],
@@ -321,6 +362,7 @@ def compute_station(station, years, tmax, tmin, smoother):
             "tmax": coverage_hex(tmax),
             "tmin": coverage_hex(tmin),
         },
+        "coverage_weekly": weekly,
     }
     for W in WINDOWS:
         summer = []
@@ -391,8 +433,8 @@ def main():
         loaded = load_station_daily(os.path.join(PARSED_DIR, "daily", station["id"] + ".csv"))
         if loaded is None:
             continue
-        years, tmax, tmin = loaded
-        result = compute_station(station, years, tmax, tmin, smoother)
+        years, tmax, tmin, weekly = loaded
+        result = compute_station(station, years, tmax, tmin, smoother, weekly)
         with open(os.path.join(out_dir, station["id"] + ".json"), "w", newline="\n") as handle:
             json.dump(result, handle, separators=(",", ":"))
             handle.write("\n")

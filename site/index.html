@@ -348,6 +348,10 @@
   .chart .cov.poor {
     fill: var(--ghost);
   }
+  .chart .cov-cell {
+    fill: var(--lamp);
+    shape-rendering: crispEdges;
+  }
   .chart .label {
     fill: var(--ink);
     font-size: 12px;
@@ -486,8 +490,8 @@
   </div>
 
   <figure>
-    <svg class="chart" id="covChart" viewBox="0 0 1100 70"></svg>
-    <figcaption>Data coverage by year: the share of days with an error-free high (top) and low (bottom). Grey years fall below the 80% needed to count.</figcaption>
+    <svg class="chart" id="covChart" viewBox="0 0 1100 440"></svg>
+    <figcaption>Data coverage, week by week: each column is a year, each row a week from January at the top to December at the bottom, shaded by the share of days with an error-free high (upper panel) and low (lower panel). The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
   </figure>
 
   <footer>
@@ -1000,31 +1004,89 @@
     var svg = d3.select("#covChart");
     svg.selectAll("*").remove();
     var Wd = 1100;
-    var Hd = 70;
-    var margin = { top: 4, right: 12, bottom: 22, left: 44 };
-    var n = st.coverage.tmax.length;
+    var Hd = 440;
+    var margin = { top: 6, right: 12, bottom: 24, left: 44 };
+    var gap = 14;
+    var panelH = (Hd - margin.top - margin.bottom - gap) / 2;
+    var weeks = 52;
     var x = d3.scaleLinear().domain([state.axisYear0 - 0.5, state.axisYear1 + 0.5]).range([margin.left, Wd - margin.right]);
-    var rowH = (Hd - margin.top - margin.bottom) / 2;
-    var cw = Math.max(1, x(st.year0 + 1) - x(st.year0));
+    var cw = x(state.axisYear0 + 1) - x(state.axisYear0);
+    var rh = panelH / weeks;
+    var weekly = st.coverage_weekly;
+
     ["tmax", "tmin"].forEach(function (key, row) {
-      var hex = st.coverage[key];
-      var k;
-      for (k = 0; k < n; k += 1) {
-        var level = parseInt(hex.charAt(k), 16);
-        if (level === 0 || st.year0 + k < state.axisYear0) {
-          continue;
+      var top = margin.top + row * (panelH + gap);
+      var y = function (week) { return top + (week - 1) * rh; };
+      svg.append("rect").attr("class", "plot-bg")
+        .attr("x", margin.left).attr("y", top)
+        .attr("width", Wd - margin.left - margin.right).attr("height", panelH);
+      if (weekly) {
+        var strings = weekly[key];
+        var k;
+        var w;
+        for (k = 0; k < strings.length; k += 1) {
+          var year = st.year0 + k;
+          if (year < state.axisYear0 || year > state.axisYear1) {
+            continue;
+          }
+          var hex = strings[k];
+          for (w = 0; w < weeks; w += 1) {
+            var level = parseInt(hex.charAt(w), 16);
+            if (level === 0) {
+              continue;
+            }
+            svg.append("rect").attr("class", "cov-cell")
+              .attr("x", x(year - 0.5)).attr("y", y(w + 1))
+              .attr("width", cw).attr("height", rh)
+              .attr("fill-opacity", 0.15 + 0.85 * level / 15);
+          }
         }
-        var h = rowH * level / 15;
-        svg.append("rect").attr("class", "cov" + (level < GOOD_LEVEL ? " poor" : ""))
-          .attr("x", x(st.year0 + k - 0.5)).attr("width", cw)
-          .attr("y", margin.top + row * rowH + (rowH - h)).attr("height", h);
       }
-      svg.append("text").attr("class", "axis").append("tspan")
-        .attr("x", margin.left - 6).attr("y", margin.top + row * rowH + rowH - 2).attr("text-anchor", "end")
-        .text(row === 0 ? "high" : "low");
+      // month ticks on the left: first week of each month
+      var m;
+      for (m = 0; m < 12; m += 1) {
+        var firstWeek = Math.min(weeks, Math.floor((MONTH_STARTS[m] - 1) / 7) + 1);
+        svg.append("line").attr("class", "month")
+          .attr("x1", margin.left).attr("x2", Wd - margin.right)
+          .attr("y1", y(firstWeek)).attr("y2", y(firstWeek));
+        svg.append("text").attr("class", "axis").append("tspan")
+          .attr("x", margin.left - 6).attr("y", y(firstWeek) + rh * 2.2 + 2).attr("text-anchor", "end")
+          .text(MONTH_SHORT[m].charAt(0));
+      }
+      svg.append("text").attr("class", "label")
+        .attr("x", Wd - margin.right - 6).attr("y", top + 13).attr("text-anchor", "end")
+        .text(row === 0 ? "Daily highs" : "Daily lows");
     });
     svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (Hd - margin.bottom) + ")")
       .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")));
+
+    // hover: year, week, and the two fractions
+    var hover = svg.append("rect").attr("fill", "none").attr("stroke", "var(--ink)").attr("stroke-width", 1)
+      .attr("width", cw).attr("height", rh).style("display", "none").style("pointer-events", "none");
+    svg.on("pointermove", function (event) {
+      var pt = d3.pointer(event, svg.node());
+      var yr = Math.round(x.invert(pt[0]));
+      var k = yr - st.year0;
+      var row = pt[1] >= margin.top + panelH + gap ? 1 : 0;
+      var top = margin.top + row * (panelH + gap);
+      var week = Math.floor((pt[1] - top) / rh) + 1;
+      if (!weekly || k < 0 || k >= weekly.tmax.length || week < 1 || week > weeks) {
+        tip.style.display = "none";
+        hover.style("display", "none");
+        return;
+      }
+      hover.attr("x", x(yr - 0.5)).attr("y", top + (week - 1) * rh).style("display", null);
+      var hi = Math.round(100 * parseInt(weekly.tmax[k].charAt(week - 1), 16) / 15);
+      var lo = Math.round(100 * parseInt(weekly.tmin[k].charAt(week - 1), 16) / 15);
+      var dayStart = (week - 1) * 7 + 1;
+      tip.innerHTML = "<b>" + yr + ", week " + week + "</b> (from " + dayLabel(dayStart) + ")<br>highs " + hi + "% · lows " + lo + "% of days";
+      tip.style.display = "block";
+      tip.style.left = (event.clientX + 14) + "px";
+      tip.style.top = (event.clientY + 14) + "px";
+    }).on("pointerleave", function () {
+      tip.style.display = "none";
+      hover.style("display", "none");
+    });
   }
 
   // ---- station finding ----------------------------------------------------
