@@ -429,9 +429,9 @@
   }
   .chart .no-data-label {
     fill: var(--ink-soft);
-    font-size: 11px;
+    font-size: 15px;
     font-family: system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     pointer-events: none;
   }
   .chart .legend-label {
@@ -598,7 +598,7 @@
   </div>
 
   <figure class="advanced">
-    <svg class="chart" id="covChart" viewBox="0 0 1100 880"></svg>
+    <svg class="chart" id="covChart" viewBox="0 0 1100 910"></svg>
     <figcaption>Missing data, week by week: each column is a year, each row a week from January at the top to December at the bottom, coloured by the share of days with an error-free high and low, from dark (none) through amber to cream (every day). Grey columns are years with no record at all. The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
   </figure>
 
@@ -765,11 +765,11 @@
       svg.append("rect").attr("class", "no-record")
         .attr("x", x0).attr("y", yTop).attr("width", x1 - x0).attr("height", height);
       var w = x1 - x0;
-      if (w >= 14 && height >= 40) {
+      if (w >= 18 && height >= 60) {
         var cx = (x0 + x1) / 2;
         var cy = yTop + height / 2;
-        var label = svg.append("text").attr("class", "no-data-label").text("no data");
-        if (w < 60) {
+        var label = svg.append("text").attr("class", "no-data-label").text("No Data");
+        if (w < 80) {
           label.attr("transform", "translate(" + cx + "," + cy + ") rotate(-90)");
         } else {
           label.attr("x", cx).attr("y", cy + 4);
@@ -1188,8 +1188,8 @@
     var svg = d3.select("#covChart");
     svg.selectAll("*").remove();
     var Wd = 1100;
-    var Hd = 880;
-    var margin = { top: 6, right: 12, bottom: 24, left: 44 };
+    var Hd = 910;
+    var margin = { top: 6, right: 12, bottom: 54, left: 44 };
     var panelH = Hd - margin.top - margin.bottom;
     var weeks = 52;
     var x = d3.scaleLinear().domain([state.axisYear0 - 0.5, state.axisYear1 + 0.5]).range([margin.left, Wd - margin.right]);
@@ -1243,8 +1243,8 @@
     }
     // legend: a viridis bar from no days to all days, plus the no-record grey
     var legendW = 160;
-    var legendX = Wd - margin.right - legendW - 8;
-    var legendY = top + 8;
+    var legendX = Wd - margin.right - legendW;
+    var legendY = Hd - 18;
     var steps = 32;
     var i;
     for (i = 0; i < steps; i += 1) {
@@ -1253,10 +1253,10 @@
         .attr("width", legendW / steps + 0.5).attr("height", 10)
         .attr("fill", coverageColor(i / (steps - 1)));
     }
-    svg.append("text").attr("class", "legend-label").attr("x", legendX).attr("y", legendY + 22).text("no days with both readings");
-    svg.append("text").attr("class", "legend-label").attr("x", legendX + legendW).attr("y", legendY + 22).attr("text-anchor", "end").text("every day");
-    svg.append("rect").attr("class", "no-record").attr("x", legendX - 70).attr("y", legendY).attr("width", 14).attr("height", 10);
-    svg.append("text").attr("class", "legend-label").attr("x", legendX - 52).attr("y", legendY + 9).text("no record");
+    svg.append("text").attr("class", "legend-label").attr("x", legendX - 8).attr("y", legendY + 9).attr("text-anchor", "end").text("share of days with both readings: none");
+    svg.append("text").attr("class", "legend-label").attr("x", legendX + legendW + 6).attr("y", legendY + 9).text("all");
+    svg.append("rect").attr("class", "no-record").attr("x", margin.left).attr("y", legendY).attr("width", 14).attr("height", 10);
+    svg.append("text").attr("class", "legend-label").attr("x", margin.left + 20).attr("y", legendY + 9).text("No Data: no record for the year");
     svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (Hd - margin.bottom) + ")")
       .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")));
 
