@@ -420,8 +420,17 @@
     fill: var(--ghost);
   }
   .chart .cov-cell {
-    fill: var(--ink);
     shape-rendering: crispEdges;
+  }
+  .chart .no-record {
+    fill: var(--ghost);
+    fill-opacity: 0.45;
+    shape-rendering: crispEdges;
+  }
+  .chart .legend-label {
+    fill: var(--ink-soft);
+    font-size: 11px;
+    font-family: system-ui, -apple-system, sans-serif;
   }
   .chart .label {
     fill: var(--ink);
@@ -583,7 +592,7 @@
 
   <figure class="advanced">
     <svg class="chart" id="covChart" viewBox="0 0 1100 880"></svg>
-    <figcaption>Missing data, week by week: each column is a year, each row a week from January at the top to December at the bottom, shaded by the share of days with an error or no reading in at least one of the daily high and low. The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
+    <figcaption>Missing data, week by week: each column is a year, each row a week from January at the top to December at the bottom, coloured by the share of days with an error-free high and low (yellow: every day; deep purple: none). Grey columns are years with no record at all. The last week of the year holds eight days, as does the week of February 29 in leap years.</figcaption>
   </figure>
 
   <footer>
@@ -706,6 +715,29 @@
     }
     var pick = pool[Math.floor(Math.random() * pool.length)];
     loadStation(pick.id);
+  }
+
+  // ---- empty years ---------------------------------------------------------
+
+  // true when the station has no usable reading at all in that year
+  function emptyYear(year) {
+    var st = state.station;
+    var k = year - st.year0;
+    if (k < 0 || k >= st.coverage.tmax.length) {
+      return true;
+    }
+    return st.coverage.tmax.charAt(k) === "0" && st.coverage.tmin.charAt(k) === "0";
+  }
+
+  function drawNoRecordColumns(svg, x, yTop, height) {
+    var year;
+    for (year = state.axisYear0; year <= state.axisYear1; year += 1) {
+      if (emptyYear(year)) {
+        svg.append("rect").attr("class", "no-record")
+          .attr("x", x(year - 0.5)).attr("y", yTop)
+          .attr("width", x(year + 0.5) - x(year - 0.5)).attr("height", height);
+      }
+    }
   }
 
   // ---- render ------------------------------------------------------------
@@ -890,6 +922,7 @@
     svg.append("rect").attr("class", "plot-bg")
       .attr("x", margin.left).attr("y", margin.top)
       .attr("width", Wd - margin.left - margin.right).attr("height", Hd - margin.top - margin.bottom);
+    drawNoRecordColumns(svg, x, margin.top, Hd - margin.top - margin.bottom);
 
     // month bands, with labels inside the panel on the left
     var m;
@@ -1129,6 +1162,7 @@
     svg.append("rect").attr("class", "plot-bg")
       .attr("x", margin.left).attr("y", top)
       .attr("width", Wd - margin.left - margin.right).attr("height", panelH);
+    drawNoRecordColumns(svg, x, top, panelH);
 
     // missing = 1 - fraction of days with both an error-free high and low
     var missingLevel = function (k, w) {
@@ -1145,15 +1179,15 @@
         if (year < state.axisYear0 || year > state.axisYear1) {
           continue;
         }
+        if (emptyYear(year)) {
+          continue;
+        }
         for (w = 0; w < weeks; w += 1) {
-          var missing = missingLevel(k, w);
-          if (missing === 0) {
-            continue;
-          }
+          var present = 1 - missingLevel(k, w) / 15;
           svg.append("rect").attr("class", "cov-cell")
             .attr("x", x(year - 0.5)).attr("y", y(w + 1))
             .attr("width", cw).attr("height", rh)
-            .attr("fill-opacity", 0.12 + 0.88 * missing / 15);
+            .attr("fill", d3.interpolateViridis(present));
         }
       }
     }
@@ -1167,9 +1201,22 @@
         .attr("x", margin.left - 6).attr("y", y(firstWeek) + rh * 2.2 + 2).attr("text-anchor", "end")
         .text(MONTH_SHORT[m]);
     }
-    svg.append("text").attr("class", "label")
-      .attr("x", Wd - margin.right - 6).attr("y", top + 14).attr("text-anchor", "end")
-      .text("Darker: more days missing a high or a low");
+    // legend: a viridis bar from no days to all days, plus the no-record grey
+    var legendW = 160;
+    var legendX = Wd - margin.right - legendW - 8;
+    var legendY = top + 8;
+    var steps = 32;
+    var i;
+    for (i = 0; i < steps; i += 1) {
+      svg.append("rect")
+        .attr("x", legendX + i * legendW / steps).attr("y", legendY)
+        .attr("width", legendW / steps + 0.5).attr("height", 10)
+        .attr("fill", d3.interpolateViridis(i / (steps - 1)));
+    }
+    svg.append("text").attr("class", "legend-label").attr("x", legendX).attr("y", legendY + 22).text("no days with both readings");
+    svg.append("text").attr("class", "legend-label").attr("x", legendX + legendW).attr("y", legendY + 22).attr("text-anchor", "end").text("every day");
+    svg.append("rect").attr("class", "no-record").attr("x", legendX - 70).attr("y", legendY).attr("width", 14).attr("height", 10);
+    svg.append("text").attr("class", "legend-label").attr("x", legendX - 52).attr("y", legendY + 9).text("no record");
     svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (Hd - margin.bottom) + ")")
       .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")));
 
