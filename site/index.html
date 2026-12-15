@@ -429,9 +429,9 @@
   }
   .chart .no-data-label {
     fill: var(--ink-soft);
-    font-size: 15px;
+    font-size: 13px;
     font-family: system-ui, -apple-system, sans-serif;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     pointer-events: none;
   }
   .chart .legend-label {
@@ -566,7 +566,7 @@
   </section>
 
   <figure>
-    <svg class="chart" id="mainChart" viewBox="0 0 1100 560"></svg>
+    <svg class="chart" id="mainChart" viewBox="0 0 1100 580"></svg>
   </figure>
 
   <section class="notes">
@@ -764,19 +764,16 @@
       var x1 = x(r.end + 0.5);
       svg.append("rect").attr("class", "no-record")
         .attr("x", x0).attr("y", yTop).attr("width", x1 - x0).attr("height", height);
-      var w = x1 - x0;
-      if (w >= 18 && height >= 60) {
-        var cx = (x0 + x1) / 2;
-        var cy = yTop + height / 2;
-        var label = svg.append("text").attr("class", "no-data-label").text("No Data");
-        if (w < 80) {
-          label.attr("transform", "translate(" + cx + "," + cy + ") rotate(-90)");
-        } else {
-          label.attr("x", cx).attr("y", cy + 4);
-        }
-        label.attr("text-anchor", "middle");
-      }
     });
+    if (runs.length > 0) {
+      // key above the top-left corner of the plot
+      var keyX = x(state.axisYear0 - 0.5);
+      var keyY = yTop - 8;
+      svg.append("rect").attr("class", "no-record")
+        .attr("x", keyX).attr("y", keyY - 11).attr("width", 14).attr("height", 11);
+      svg.append("text").attr("class", "no-data-label")
+        .attr("x", keyX + 20).attr("y", keyY).text("No Data");
+    }
   }
 
   // ---- render ------------------------------------------------------------
@@ -948,8 +945,8 @@
     var svg = d3.select("#mainChart");
     svg.selectAll("*").remove();
     var Wd = 1100;
-    var Hd = 560;
-    var margin = { top: 10, right: 12, bottom: 30, left: 12 };
+    var Hd = 580;
+    var margin = { top: 30, right: 12, bottom: 30, left: 12 };
     var years = recs.map(function (r) { return r.y; });
     var x0 = state.axisYear0;
     var x1 = state.axisYear1;
@@ -1089,7 +1086,7 @@
     svg.selectAll("*").remove();
     var Wd = 540;
     var Hd = 260;
-    var margin = { top: 12, right: 14, bottom: 28, left: 46 };
+    var margin = { top: 28, right: 14, bottom: 28, left: 46 };
     var allPts = series[0].pts.concat(series[1].pts);
     if (allPts.length === 0) {
       return;
@@ -1189,7 +1186,7 @@
     svg.selectAll("*").remove();
     var Wd = 1100;
     var Hd = 910;
-    var margin = { top: 6, right: 12, bottom: 54, left: 44 };
+    var margin = { top: 26, right: 12, bottom: 54, left: 44 };
     var panelH = Hd - margin.top - margin.bottom;
     var weeks = 52;
     var x = d3.scaleLinear().domain([state.axisYear0 - 0.5, state.axisYear1 + 0.5]).range([margin.left, Wd - margin.right]);
@@ -1255,8 +1252,7 @@
     }
     svg.append("text").attr("class", "legend-label").attr("x", legendX - 8).attr("y", legendY + 9).attr("text-anchor", "end").text("share of days with both readings: none");
     svg.append("text").attr("class", "legend-label").attr("x", legendX + legendW + 6).attr("y", legendY + 9).text("all");
-    svg.append("rect").attr("class", "no-record").attr("x", margin.left).attr("y", legendY).attr("width", 14).attr("height", 10);
-    svg.append("text").attr("class", "legend-label").attr("x", margin.left + 20).attr("y", legendY + 9).text("No Data: no record for the year");
+
     svg.append("g").attr("class", "axis").attr("transform", "translate(0," + (Hd - margin.bottom) + ")")
       .call(d3.axisBottom(x).ticks(14).tickFormat(d3.format("d")));
 
