@@ -34,6 +34,7 @@ Usage (from analysis/):
 import glob
 import json
 import os
+import sys
 
 STATIONS_DIR = os.path.join("..", "site", "data", "stations")
 OUT_DIR = os.path.join("..", "site", "data", "maps")
@@ -77,15 +78,40 @@ def in_region(station, spec):
     return lon0 <= station["lon"] <= lon1 and lat0 <= station["lat"] <= lat1
 
 
+def slim(st):
+    """Keep only what the maps need: identity, position, and per-window day/extent."""
+    windows = {}
+    for key, recs in st["windows"].items():
+        windows[key] = [
+            (
+                rec["y"],
+                rec["s"]["d"] if rec["s"] else 0,
+                rec["s"]["e"] if rec["s"] else 0,
+                rec["w"]["d"] if rec["w"] else 0,
+                rec["w"]["e"] if rec["w"] else 0,
+            )
+            for rec in recs
+        ]
+    return {
+        "id": st["id"],
+        "name": st["name"],
+        "state": st.get("state", ""),
+        "country": st.get("country", st["id"][0:2]),
+        "hemisphere": st.get("hemisphere", "S" if st["lat"] < 0 else "N"),
+        "lat": st["lat"],
+        "lon": st["lon"],
+        "windows": windows,
+    }
+
+
 def main():
     paths = sorted(glob.glob(os.path.join(STATIONS_DIR, "*.json")))
     stations = []
-    for path in paths:
+    for k, path in enumerate(paths):
         with open(path) as handle:
-            st = json.load(handle)
-        st.setdefault("country", st["id"][0:2])
-        st.setdefault("hemisphere", "S" if st["lat"] < 0 else "N")
-        stations.append(st)
+            stations.append(slim(json.load(handle)))
+        if (k + 1) % 2000 == 0:
+            print(f"  read {k + 1} station files", file=sys.stderr)
     print(f"read {len(stations)} station files")
     os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -102,7 +128,7 @@ def main():
             years_seen = set()
             for st in members:
                 for rec in st["windows"].get(key, []):
-                    years_seen.add(rec["y"])
+                    years_seen.add(rec[0])
             if not years_seen:
                 continue
             year0 = min(years_seen)
@@ -120,15 +146,15 @@ def main():
                 wd = ["000"] * n
                 we = ["000"] * n
                 for rec in st["windows"].get(key, []):
-                    i = index.get(rec["y"])
+                    i = index.get(rec[0])
                     if i is None:
                         continue
-                    if rec["s"] is not None:
-                        sd[i] = base36(rec["s"]["d"])
-                        se[i] = base36(rec["s"]["e"])
-                    if rec["w"] is not None:
-                        wd[i] = base36(rec["w"]["d"])
-                        we[i] = base36(rec["w"]["e"])
+                    if rec[1] > 0:
+                        sd[i] = base36(rec[1])
+                        se[i] = base36(rec[2])
+                    if rec[3] > 0:
+                        wd[i] = base36(rec[3])
+                        we[i] = base36(rec[4])
                 out_stations.append(
                     {
                         "id": st["id"],
