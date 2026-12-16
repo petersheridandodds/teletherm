@@ -756,6 +756,12 @@
       state.projection = d3.geoAlbersUsa().scale(1240).translate([487, 300]);
     } else {
       var b = spec.bbox;
+      if (!b) {
+        // no box given: fit to the stations themselves, with a margin
+        var lons = data.stations.map(function (s) { return s.lon; });
+        var lats = data.stations.map(function (s) { return s.lat; });
+        b = [d3.min(lons) - 2, d3.min(lats) - 2, d3.max(lons) + 2, d3.max(lats) + 2];
+      }
       var box = { type: "Polygon", coordinates: [[[b[0], b[1]], [b[0], b[3]], [b[2], b[3]], [b[2], b[1]], [b[0], b[1]]]] };
       if (state.region === "world") {
         state.projection = d3.geoNaturalEarth1().fitExtent([[10, 10], [965, 520]], box);

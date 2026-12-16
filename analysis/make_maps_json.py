@@ -45,8 +45,8 @@ DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
 ## Order here is the order in the page's picker.
 REGIONS = [
     ("world", "World", {"bbox": [-180, -60, 180, 85]}),
-    ("us", "United States", {"country": "US"}),
-    ("canada", "Canada", {"country": "CA"}),
+    ("us", "United States", {"country": "US", "bbox": [-125, 24, -66, 50]}),
+    ("canada", "Canada", {"country": "CA", "bbox": [-141, 41, -52, 84]}),
     ("mexico", "Mexico and Central America", {"bbox": [-118, 7, -77, 33]}),
     ("europe", "Europe", {"bbox": [-25, 34, 45, 72]}),
     ("russia", "Russia and Central Asia", {"bbox": [27, 35, 180, 78]}),
