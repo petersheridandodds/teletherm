@@ -55,6 +55,10 @@ if print -r -- "$changed" | grep -q 'analysis/teletherm.py\|^analysis/$'
 then
     python3 teletherm.py
 fi
+if print -r -- "$changed" | grep -q 'analysis/teletherm.py\|analysis/make_maps_json.py\|^analysis/$' || [[ ! -d ../site/data/maps ]]
+then
+    python3 make_maps_json.py
+fi
 if [[ -f ../data/raw/zcta_gazetteer.zip && ! -f ../site/data/zips.json ]]
 then
     python3 make_zips_json.py

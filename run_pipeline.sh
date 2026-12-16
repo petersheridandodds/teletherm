@@ -34,6 +34,7 @@ cd ..
 cd analysis
 python3 make_coverage_json.py
 python3 teletherm.py
+python3 make_maps_json.py
 if [[ -f ../data/raw/zcta_gazetteer.zip ]]
 then
     python3 make_zips_json.py

@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teletherm maps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f3f2ed;
+    --ink: #15213a;
+    --ink-soft: #5b657c;
+    --rule: #cfd3d8;
+    --grid: #e2e4e6;
+    --plot-bg: #fbfaf6;
+    --plot-edge: #d8dbe0;
+    --summer: #c3541c;
+    --winter: #2f62b3;
+    --early: #2f62b3;
+    --mid: #e6e1d3;
+    --late: #c3541c;
+    --ghost: #c6c9cf;
+    --window: rgba(217, 154, 30, 0.22);
+    --focus: #1f5fd0;
+    --tip-bg: #15213a;
+    --tip-ink: #f3f2ed;
+    box-sizing: border-box;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0e1524;
+      --ink: #e9e6dc;
+      --ink-soft: #9aa3b8;
+      --rule: #2a3550;
+      --grid: #1b2436;
+      --plot-bg: #141c2e;
+      --plot-edge: #2a3550;
+      --summer: #ef8a52;
+      --winter: #7fa7ff;
+      --early: #7fa7ff;
+      --mid: #3a4258;
+      --late: #ef8a52;
+      --ghost: #2f3950;
+      --window: rgba(240, 180, 58, 0.22);
+      --focus: #7fa7ff;
+      --tip-bg: #e9e6dc;
+      --tip-ink: #0e1524;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0e1524;
+    --ink: #e9e6dc;
+    --ink-soft: #9aa3b8;
+    --rule: #2a3550;
+    --grid: #1b2436;
+    --plot-bg: #141c2e;
+    --plot-edge: #2a3550;
+    --summer: #ef8a52;
+    --winter: #7fa7ff;
+    --early: #7fa7ff;
+    --mid: #3a4258;
+    --late: #ef8a52;
+    --ghost: #2f3950;
+    --window: rgba(240, 180, 58, 0.22);
+    --focus: #7fa7ff;
+    --tip-bg: #e9e6dc;
+    --tip-ink: #0e1524;
+  }
+  *, *::before, *::after {
+    box-sizing: inherit;
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+  main {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 1.25rem 1.25rem 3rem;
+  }
+  .masthead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .masthead .brand {
+    font-size: 1.5rem;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .masthead nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem 0;
+  }
+  .masthead nav a {
+    color: var(--ink-soft);
+    text-decoration: none;
+    margin-left: 1.2rem;
+    font-size: 0.95rem;
+  }
+  .masthead nav a:hover {
+    color: var(--ink);
+  }
+  h1 {
+    font-size: 1.9rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    margin: 0 0 0.25rem;
+  }
+  .lede {
+    margin: 0 0 1rem;
+    color: var(--ink-soft);
+    max-width: 66ch;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    align-items: center;
+    margin: 0.5rem 0 0.75rem;
+    font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 0.92rem;
+  }
+  .controls label {
+    color: var(--ink-soft);
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .seg button {
+    font: inherit;
+    background: transparent;
+    color: var(--ink);
+    border: 0;
+    border-right: 1px solid var(--rule);
+    padding: 0.35rem 0.7rem;
+    cursor: pointer;
+    min-width: 2.6rem;
+  }
+  .seg button:last-child {
+    border-right: 0;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .seg.small {
+    margin-left: 1.2rem;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 0.82rem;
+  }
+  .seg.small button {
+    padding: 0.22rem 0.55rem;
+    min-width: 0;
+  }
+  button.play {
+    font: inherit;
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 0.35rem 0.8rem;
+    cursor: pointer;
+  }
+  .seg button:focus-visible, button.play:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .map-wrap {
+    position: relative;
+  }
+  svg.map {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: manipulation;
+  }
+  .map .frame {
+    fill: var(--plot-bg);
+    stroke: var(--plot-edge);
+  }
+  .map .arrow {
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+  .map .dot {
+    stroke: none;
+  }
+  .map .gone {
+    fill: none;
+    stroke: var(--ghost);
+    stroke-width: 0.8;
+  }
+  .map .picked {
+    stroke: var(--ink);
+    stroke-width: 1.6;
+  }
+  .readout {
+    position: absolute;
+    right: 2%;
+    top: 3%;
+    text-align: right;
+    pointer-events: none;
+  }
+  .readout .year {
+    font-size: clamp(2.2rem, 6vw, 4.4rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .readout .count {
+    color: var(--ink-soft);
+    font-size: 0.95rem;
+    margin-top: 0.2rem;
+  }
+  .map text {
+    font-family: system-ui, -apple-system, sans-serif;
+    fill: var(--ink-soft);
+    font-size: 11px;
+  }
+  .map .hist-bar {
+    stroke: none;
+  }
+  .map .hist-axis line, .map .hist-axis path {
+    stroke: var(--rule);
+  }
+  .map .solstice-mark {
+    fill: var(--ink);
+  }
+  .timeline {
+    position: relative;
+    margin: 0.5rem 0 1rem;
+    height: 56px;
+  }
+  .timeline input[type="range"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  .timeline svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+  .timeline .window {
+    fill: var(--window);
+  }
+  .timeline .cursor {
+    stroke: var(--ink);
+    stroke-width: 1.2;
+  }
+  .timeline .tick {
+    fill: var(--ink-soft);
+    font-size: 11px;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  .timeline .base {
+    stroke: var(--rule);
+  }
+  .detail {
+    border-top: 1px solid var(--rule);
+    padding-top: 0.8rem;
+    min-height: 3.5rem;
+    color: var(--ink-soft);
+  }
+  .detail b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .detail a {
+    color: inherit;
+  }
+  .tip {
+    position: fixed;
+    pointer-events: none;
+    background: var(--tip-bg);
+    color: var(--tip-ink);
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 0.85rem;
+    line-height: 1.35;
+    display: none;
+    z-index: 10;
+  }
+  footer {
+    margin-top: 2rem;
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+    max-width: 72ch;
+  }
+  @media (max-width: 640px) {
+    main {
+      padding: 0.9rem 0.9rem 2.5rem;
+    }
+    h1 {
+      font-size: 1.5rem;
+    }
+    .masthead nav a {
+      margin-left: 0.8rem;
+    }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <a class="brand" href="../">Teletherm</a>
+    <nav>
+      <a href="../coverage/">Station coverage</a>
+      <a href="../about.html">About</a>
+      <a href="https://arxiv.org/abs/1508.05938">The paper</a>
+      <span class="seg small" id="themeSeg" role="group" aria-label="Colour theme">
+        <button type="button" data-theme="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-theme="light">Light</button>
+        <button type="button" data-theme="dark">Dark</button>
+      </span>
+    </nav>
+  </header>
+
+  <h1>Where the hottest and coldest days fall, and how they move</h1>
+  <p class="lede">
+    Each arrow is a station. Its direction is the Teletherm's day of the year read as a clock,
+    December 31 at the top and the year running clockwise; its colour says how early or late the Teletherm falls;
+    its size is the Teletherm Period. Drag the year to watch the map change.
+  </p>
+
+  <div class="controls">
+    <div class="seg" id="seasonSeg" role="group" aria-label="Season">
+      <button type="button" data-season="s" aria-pressed="true">Summer</button>
+      <button type="button" data-season="w">Winter</button>
+    </div>
+    <label for="windowSeg">Years averaged</label>
+    <div class="seg" id="windowSeg" role="group" aria-label="Window length">
+      <button type="button" data-window="10">10</button>
+      <button type="button" data-window="25" aria-pressed="true">25</button>
+      <button type="button" data-window="33">33</button>
+      <button type="button" data-window="50">50</button>
+    </div>
+    <button type="button" class="play" id="playButton">Play</button>
+  </div>
+
+  <div class="map-wrap">
+    <svg class="map" id="map" viewBox="0 0 975 640" role="img" aria-label="Map of Teletherms"></svg>
+    <div class="readout" aria-live="polite">
+      <div class="year" id="yearReadout">—</div>
+      <div class="count" id="countReadout"></div>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline">
+    <input type="range" id="yearSlider" min="1900" max="2025" step="1" value="2025" aria-label="End year of the window">
+    <svg id="timelineSvg" aria-hidden="true"></svg>
+  </div>
+
+  <div class="detail" id="detail">Hover a station for its Teletherm; click to open its page.</div>
+
+  <footer>
+    <p id="provenance">Data: NOAA GHCN-Daily, Historical Climatology Network subset.</p>
+  </footer>
+</main>
+<div class="tip" id="tip"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var DAYS = 365;
+  var MONTH_STARTS = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
+  var MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var SUMMER_SOLSTICE = 172;
+  var WINTER_SOLSTICE = 355;
+  var FRAME_MS = 160;
+  var ARROW_LEN = 11;
+
+  var state = {
+    season: "s",
+    windowYears: 25,
+    data: null,          // the maps_<W>.json currently loaded
+    cache: {},
+    endYear: null,
+    playing: false,
+    timer: null,
+    projection: null,
+    points: null,
+    delaunay: null,
+    picked: null
+  };
+
+  var el = function (id) { return document.getElementById(id); };
+  var tip = el("tip");
+  var mapSvg = d3.select("#map");
+  var slider = el("yearSlider");
+
+  // ---- helpers -------------------------------------------------------------
+
+  function base36(s) {
+    return parseInt(s, 36);
+  }
+
+  function value(station, key, yearIndex) {
+    return base36(station[key].substr(yearIndex * 3, 3));
+  }
+
+  function dayToDate(day) {
+    var m = 0;
+    while (m < 11 && MONTH_STARTS[m + 1] <= day) {
+      m += 1;
+    }
+    return { month: m, dom: day - MONTH_STARTS[m] + 1 };
+  }
+
+  function dayLabel(day) {
+    var d = dayToDate(day);
+    return MONTH_NAMES[d.month] + " " + d.dom;
+  }
+
+  // clock angle in radians: Dec 31 (day 365) straight up, clockwise
+  function clockAngle(day) {
+    return (day / DAYS) * 2 * Math.PI - Math.PI / 2;
+  }
+
+  // days after the season's solstice, kept in a sensible range
+  function daysAfterSolstice(day, season) {
+    var sol = season === "s" ? SUMMER_SOLSTICE : WINTER_SOLSTICE;
+    var d = day - sol;
+    if (d > DAYS / 2) {
+      d -= DAYS;
+    }
+    if (d < -DAYS / 2) {
+      d += DAYS;
+    }
+    return d;
+  }
+
+  // colour: early (blue) through pale to late (orange), fixed per season so
+  // frames are comparable as the year changes
+  var colorDomain = { s: [-5, 25, 70], w: [-5, 20, 55] };
+  function makeColor(season) {
+    var style = getComputedStyle(document.documentElement);
+    return d3.scaleLinear()
+      .domain(colorDomain[season])
+      .range([style.getPropertyValue("--early").trim(), style.getPropertyValue("--mid").trim(), style.getPropertyValue("--late").trim()])
+      .interpolate(d3.interpolateLab)
+      .clamp(true);
+  }
+
+  // ---- settings ---------------------------------------------------------------
+
+  function readSetting(key, fallback) {
+    try {
+      return localStorage.getItem(key) || fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeSetting(key, v) {
+    try {
+      localStorage.setItem(key, v);
+    } catch (e) {
+      // no persistence available
+    }
+  }
+
+  function applyTheme(theme) {
+    if (theme === "auto") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", theme);
+    }
+    d3.selectAll("#themeSeg button").attr("aria-pressed", function () {
+      return this.dataset.theme === theme ? "true" : "false";
+    });
+    writeSetting("teletherm-theme", theme);
+    if (state.data) {
+      render();
+    }
+  }
+
+  // ---- data ---------------------------------------------------------------------
+
+  function loadWindow(W) {
+    var key = String(W);
+    if (state.cache[key]) {
+      return Promise.resolve(state.cache[key]);
+    }
+    var pad = ("000" + W).slice(-3);
+    return d3.json("../data/maps/maps_" + pad + ".json?t=" + Math.floor(Date.now() / 600000)).then(function (d) {
+      state.cache[key] = d;
+      return d;
+    });
+  }
+
+  function setWindow(W) {
+    state.windowYears = W;
+    d3.selectAll("#windowSeg button").attr("aria-pressed", function () {
+      return Number(this.dataset.window) === W ? "true" : "false";
+    });
+    loadWindow(W).then(function (d) {
+      state.data = d;
+      slider.min = d.year0;
+      slider.max = d.year1;
+      if (state.endYear === null || state.endYear > d.year1) {
+        state.endYear = d.year1;
+      }
+      if (state.endYear < d.year0) {
+        state.endYear = d.year0;
+      }
+      slider.value = state.endYear;
+      buildMap();
+      render();
+      setHash();
+    });
+  }
+
+  function setSeason(season) {
+    state.season = season;
+    d3.selectAll("#seasonSeg button").attr("aria-pressed", function () {
+      return this.dataset.season === season ? "true" : "false";
+    });
+    render();
+    setHash();
+  }
+
+  function setHash() {
+    var h = "#" + (state.season === "s" ? "summer" : "winter") + "/" + state.windowYears + "/" + state.endYear;
+    if (location.hash !== h) {
+      history.replaceState(null, "", h);
+    }
+  }
+
+  function parseHash() {
+    var parts = location.hash.replace(/^#/, "").split("/");
+    if (parts.length < 3) {
+      return null;
+    }
+    return {
+      season: parts[0] === "winter" ? "w" : "s",
+      w: Number(parts[1]),
+      y: Number(parts[2])
+    };
+  }
+
+  // ---- map ----------------------------------------------------------------------
+
+  function buildMap() {
+    var data = state.data;
+    mapSvg.selectAll("*").remove();
+    state.projection = d3.geoAlbersUsa().scale(1240).translate([487, 300]);
+    state.points = data.stations.map(function (s) {
+      return state.projection([s.lon, s.lat]) || [-100, -100];
+    });
+    state.delaunay = d3.Delaunay.from(state.points);
+    mapSvg.append("rect").attr("class", "frame").attr("x", 0.5).attr("y", 0.5).attr("width", 974).attr("height", 639);
+    mapSvg.append("g").attr("id", "arrows");
+    mapSvg.append("g").attr("id", "hist");
+    mapSvg.append("g").attr("id", "wheel");
+
+    mapSvg.on("pointermove", function (event) {
+      var pt = d3.pointer(event);
+      var i = state.delaunay.find(pt[0], pt[1]);
+      var p = state.points[i];
+      var dx = p[0] - pt[0];
+      var dy = p[1] - pt[1];
+      if (dx * dx + dy * dy > 18 * 18) {
+        hideTip();
+        return;
+      }
+      showTip(i, event);
+    }).on("pointerleave", hideTip).on("click", function (event) {
+      var pt = d3.pointer(event);
+      var i = state.delaunay.find(pt[0], pt[1]);
+      var p = state.points[i];
+      var dx = p[0] - pt[0];
+      var dy = p[1] - pt[1];
+      if (dx * dx + dy * dy <= 18 * 18) {
+        window.location.href = "../#" + state.data.stations[i].id + "/" + state.windowYears;
+      }
+    });
+  }
+
+  function render() {
+    var data = state.data;
+    var yi = state.endYear - data.year0;
+    var dayKey = state.season + "d";
+    var extKey = state.season + "e";
+    var color = makeColor(state.season);
+    var sizeScale = d3.scaleSqrt().domain([0, 90]).range([2, 9]).clamp(true);
+    var g = mapSvg.select("#arrows");
+    var rows = data.stations.map(function (s, i) {
+      var day = value(s, dayKey, yi);
+      var ext = value(s, extKey, yi);
+      return { i: i, s: s, day: day, ext: ext, p: state.points[i] };
+    });
+    var lit = rows.filter(function (r) { return r.day > 0; });
+
+    // dots and arrows
+    var sel = g.selectAll("g.station").data(rows, function (r) { return r.s.id; });
+    var enter = sel.enter().append("g").attr("class", "station");
+    enter.append("circle");
+    enter.append("line");
+    sel = enter.merge(sel);
+    sel.attr("transform", function (r) { return "translate(" + r.p[0] + "," + r.p[1] + ")"; });
+    sel.select("circle")
+      .attr("class", function (r) { return r.day > 0 ? "dot" : "gone"; })
+      .attr("r", function (r) { return r.day > 0 ? sizeScale(r.ext) : 2; })
+      .attr("fill", function (r) { return r.day > 0 ? color(daysAfterSolstice(r.day, state.season)) : "none"; })
+      .attr("fill-opacity", 0.85);
+    sel.select("line")
+      .attr("class", "arrow")
+      .style("display", function (r) { return r.day > 0 ? null : "none"; })
+      .attr("x1", 0).attr("y1", 0)
+      .attr("x2", function (r) { return Math.cos(clockAngle(r.day)) * (ARROW_LEN + sizeScale(r.ext)); })
+      .attr("y2", function (r) { return Math.sin(clockAngle(r.day)) * (ARROW_LEN + sizeScale(r.ext)); })
+      .attr("stroke", function (r) { return color(daysAfterSolstice(r.day, state.season)); });
+
+    el("yearReadout").textContent = state.endYear;
+    el("countReadout").textContent = lit.length + " stations, " + (state.endYear - state.windowYears + 1) + "–" + state.endYear;
+
+    drawHistogram(lit, color);
+    drawWheel(color);
+    drawTimeline();
+  }
+
+  // histogram of Teletherm dates, bottom left, in the same colours
+  function drawHistogram(lit, color) {
+    var g = mapSvg.select("#hist");
+    g.selectAll("*").remove();
+    var x0 = 30;
+    var y0 = 625;
+    var W = 300;
+    var H = 90;
+    var dom = colorDomain[state.season];
+    var lo = dom[0] - 10;
+    var hi = dom[2] + 25;
+    var x = d3.scaleLinear().domain([lo, hi]).range([x0, x0 + W]);
+    var bins = d3.bin().domain([lo, hi]).thresholds(d3.range(lo, hi + 1, 3))(
+      lit.map(function (r) { return daysAfterSolstice(r.day, state.season); })
+    );
+    var ymax = d3.max(bins, function (b) { return b.length; }) || 1;
+    var y = d3.scaleLinear().domain([0, ymax]).range([y0, y0 - H]);
+    g.selectAll("rect").data(bins).join("rect")
+      .attr("class", "hist-bar")
+      .attr("x", function (b) { return x(b.x0) + 0.5; })
+      .attr("width", function (b) { return Math.max(1, x(b.x1) - x(b.x0) - 1); })
+      .attr("y", function (b) { return y(b.length); })
+      .attr("height", function (b) { return y0 - y(b.length); })
+      .attr("fill", function (b) { return color((b.x0 + b.x1) / 2); });
+    var sol = state.season === "s" ? SUMMER_SOLSTICE : WINTER_SOLSTICE;
+    var ticks = [0, 30, 60, 90].filter(function (t) { return t >= lo && t <= hi; });
+    var axis = d3.axisBottom(x).tickValues(ticks).tickFormat(function (t) {
+      return dayLabel(((sol + t - 1) % DAYS) + 1);
+    });
+    g.append("g").attr("class", "hist-axis").attr("transform", "translate(0," + y0 + ")").call(axis);
+    g.append("path").attr("class", "solstice-mark")
+      .attr("d", "M" + x(0) + "," + (y0 - H - 10) + " l-5,-8 l10,0 z");
+    g.append("text").attr("x", x(0) + 8).attr("y", y0 - H - 10).text(state.season === "s" ? "Summer solstice" : "Winter solstice");
+    g.append("text").attr("x", x0).attr("y", y0 - H - 26).text("Teletherm dates, " + (state.endYear - state.windowYears + 1) + "–" + state.endYear);
+  }
+
+  // colour wheel key, bottom right: the clock with the season's range coloured
+  function drawWheel(color) {
+    var g = mapSvg.select("#wheel");
+    g.selectAll("*").remove();
+    var cx = 890;
+    var cy = 570;
+    var r0 = 30;
+    var r1 = 48;
+    var dom = colorDomain[state.season];
+    var sol = state.season === "s" ? SUMMER_SOLSTICE : WINTER_SOLSTICE;
+    var arc = d3.arc().innerRadius(r0).outerRadius(r1);
+    var d;
+    for (d = dom[0]; d < dom[2] + 20; d += 2) {
+      var day0 = sol + d;
+      var a0 = clockAngle(day0) + Math.PI / 2;
+      var a1 = clockAngle(day0 + 2) + Math.PI / 2;
+      g.append("path").attr("transform", "translate(" + cx + "," + cy + ")")
+        .attr("d", arc({ startAngle: a0, endAngle: a1 })).attr("fill", color(d));
+    }
+    g.append("circle").attr("cx", cx).attr("cy", cy).attr("r", r1 + 1).attr("fill", "none").attr("stroke", "var(--rule)");
+    g.append("circle").attr("cx", cx).attr("cy", cy).attr("r", r0 - 1).attr("fill", "none").attr("stroke", "var(--rule)");
+    var i;
+    for (i = 0; i < 12; i += 1) {
+      var a = clockAngle(MONTH_STARTS[i] - 1);
+      g.append("line").attr("x1", cx + Math.cos(a) * r1).attr("y1", cy + Math.sin(a) * r1)
+        .attr("x2", cx + Math.cos(a) * (r1 + 4)).attr("y2", cy + Math.sin(a) * (r1 + 4)).attr("stroke", "var(--ink-soft)");
+      var am = clockAngle(MONTH_STARTS[i] + 14);
+      g.append("text").attr("x", cx + Math.cos(am) * (r1 + 12)).attr("y", cy + Math.sin(am) * (r1 + 12) + 3)
+        .attr("text-anchor", "middle").text(MONTH_SHORT[i].charAt(0));
+    }
+    // solstice arrow
+    var as = clockAngle(sol);
+    g.append("line").attr("x1", cx + Math.cos(as) * (r0 - 8)).attr("y1", cy + Math.sin(as) * (r0 - 8))
+      .attr("x2", cx + Math.cos(as) * (r1 + 2)).attr("y2", cy + Math.sin(as) * (r1 + 2))
+      .attr("stroke", "var(--ink)").attr("stroke-width", 1.6);
+    g.append("text").attr("x", cx).attr("y", cy + r1 + 30).attr("text-anchor", "middle").text("arrow: day of year as a clock");
+  }
+
+  // ---- timeline ---------------------------------------------------------------
+
+  function drawTimeline() {
+    var data = state.data;
+    var box = el("timeline").getBoundingClientRect();
+    var Wd = Math.max(300, box.width);
+    var Hd = box.height;
+    var margin = { left: 4, right: 4, top: 8, bottom: 18 };
+    var x = d3.scaleLinear().domain([data.year0, data.year1]).range([margin.left, Wd - margin.right]);
+    var svg = d3.select("#timelineSvg");
+    svg.attr("viewBox", "0 0 " + Wd + " " + Hd).attr("preserveAspectRatio", "none");
+    svg.selectAll("*").remove();
+    var startYear = Math.max(data.year0, state.endYear - state.windowYears + 1);
+    svg.append("rect").attr("class", "window")
+      .attr("x", x(startYear) - 0.5).attr("y", margin.top)
+      .attr("width", Math.max(2, x(state.endYear) - x(startYear) + 1)).attr("height", Hd - margin.top - margin.bottom);
+    svg.append("line").attr("class", "base").attr("x1", margin.left).attr("x2", Wd - margin.right)
+      .attr("y1", Hd - margin.bottom).attr("y2", Hd - margin.bottom);
+    svg.append("line").attr("class", "cursor")
+      .attr("x1", x(state.endYear)).attr("x2", x(state.endYear)).attr("y1", margin.top).attr("y2", Hd - margin.bottom);
+    var ticks = d3.range(Math.ceil(data.year0 / 25) * 25, data.year1 + 1, Wd < 500 ? 50 : 25);
+    svg.selectAll("text.tick").data(ticks).join("text").attr("class", "tick")
+      .attr("x", function (t) { return x(t); }).attr("y", Hd - 4).attr("text-anchor", "middle").text(function (t) { return t; });
+  }
+
+  // ---- tooltip ------------------------------------------------------------------
+
+  function showTip(i, event) {
+    var s = state.data.stations[i];
+    var yi = state.endYear - state.data.year0;
+    var sd = value(s, "sd", yi);
+    var se = value(s, "se", yi);
+    var wd = value(s, "wd", yi);
+    var we = value(s, "we", yi);
+    var lines = ["<b>" + s.name + ", " + s.state + "</b>"];
+    lines.push(sd > 0 ? "Summer Teletherm " + dayLabel(sd) + ", period " + se + " days" : "No Summer Teletherm for this window");
+    lines.push(wd > 0 ? "Winter Teletherm " + dayLabel(wd) + ", period " + we + " days" : "No Winter Teletherm for this window");
+    tip.innerHTML = lines.join("<br>");
+    tip.style.display = "block";
+    var left = event.clientX + 14;
+    var top = event.clientY + 14;
+    if (left + tip.offsetWidth > window.innerWidth - 8) {
+      left = event.clientX - tip.offsetWidth - 14;
+    }
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+    el("detail").innerHTML = "<b>" + s.name + ", " + s.state + "</b> — " + lines.slice(1).join("; ") +
+      '. <a href="../#' + s.id + "/" + state.windowYears + '">Open the station page.</a>';
+  }
+
+  function hideTip() {
+    tip.style.display = "none";
+  }
+
+  // ---- play -------------------------------------------------------------------------
+
+  function step() {
+    var next = state.endYear + 1;
+    if (next > state.data.year1) {
+      next = state.data.year0;
+    }
+    state.endYear = next;
+    slider.value = next;
+    render();
+    setHash();
+  }
+
+  function togglePlay() {
+    state.playing = !state.playing;
+    el("playButton").textContent = state.playing ? "Pause" : "Play";
+    if (state.playing) {
+      if (state.endYear >= state.data.year1) {
+        state.endYear = state.data.year0;
+      }
+      state.timer = setInterval(step, FRAME_MS);
+    } else {
+      clearInterval(state.timer);
+    }
+  }
+
+  // ---- wiring -----------------------------------------------------------------------
+
+  function wire() {
+    d3.selectAll("#seasonSeg button").on("click", function () { setSeason(this.dataset.season); });
+    d3.selectAll("#windowSeg button").on("click", function () { setWindow(Number(this.dataset.window)); });
+    d3.selectAll("#themeSeg button").on("click", function () { applyTheme(this.dataset.theme); });
+    slider.addEventListener("input", function () {
+      if (state.playing) {
+        togglePlay();
+      }
+      state.endYear = Number(slider.value);
+      render();
+      setHash();
+    });
+    el("playButton").addEventListener("click", togglePlay);
+    window.addEventListener("resize", function () { if (state.data) { drawTimeline(); } });
+  }
+
+  applyTheme(readSetting("teletherm-theme", "auto"));
+  wire();
+  var h = parseHash();
+  if (h) {
+    state.season = h.season;
+    if ([10, 25, 33, 50].indexOf(h.w) >= 0) {
+      state.windowYears = h.w;
+    }
+    state.endYear = h.y;
+    d3.selectAll("#seasonSeg button").attr("aria-pressed", function () {
+      return this.dataset.season === state.season ? "true" : "false";
+    });
+  }
+  setWindow(state.windowYears);
+}());
+</script>
+</body>
+</html>
