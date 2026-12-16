@@ -60,26 +60,35 @@ then
     exit 0
 fi
 
-## Keep the previous pull.
+## Download to a .part file, resuming if an earlier attempt was cut off.
+## -f fails on HTTP errors instead of saving the error page; -C - resumes;
+## the retries cover dropped connections on the multi-gigabyte world file.
+part="$tarball.part"
+curl -fSL --no-progress-meter -C - --retry 8 --retry-delay 15 --retry-all-errors \
+    -o "$part" "$base/$remote_name"
+
+## Sanity check: anything well under the expected size is an error page.
+## wc -c rather than stat: works on both GNU and BSD.
+size=$(wc -c < "$part" | tr -d " ")
+if (( size < min_bytes ))
+then
+    echo "error: $part is only $size bytes" >&2
+    exit 1
+fi
+
+## Confirm it is a readable gzip tarball before replacing the previous one.
+if ! tar -tzf "$part" > /dev/null
+then
+    echo "error: $part is not a complete tarball; rerun to resume" >&2
+    exit 1
+fi
+
+## Keep the previous pull, then promote the new one.
 if [[ -f "$tarball" ]]
 then
     mv "$tarball" "raw/${remote_name%.tar.gz}.previous.tar.gz"
 fi
-
-## -f makes curl fail on HTTP errors instead of saving the error page.
-curl -fSL -o "$tarball" "$base/$remote_name"
-
-## Sanity check: anything well under the expected size is an error page.
-## wc -c rather than stat: works on both GNU and BSD.
-size=$(wc -c < "$tarball" | tr -d " ")
-if (( size < min_bytes ))
-then
-    echo "error: $tarball is only $size bytes" >&2
-    exit 1
-fi
-
-## Confirm it is a readable gzip tarball.
-tar -tzf "$tarball" > /dev/null
+mv "$part" "$tarball"
 
 ## Only now does the new version string become the current one.
 mv raw/ghcnd-version.new.txt raw/ghcnd-version.txt
