@@ -227,6 +227,50 @@
     stroke: var(--ink);
     stroke-width: 1.6;
   }
+  .loading {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8rem;
+    pointer-events: none;
+    font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 0.95rem;
+    color: var(--ink-soft);
+    text-align: center;
+    padding: 1rem;
+  }
+  .loading.on {
+    display: flex;
+  }
+  .loading.error {
+    color: var(--summer);
+  }
+  .loading.error .spinner {
+    display: none;
+  }
+  .spinner {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid var(--rule);
+    border-top-color: var(--ink);
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+      border-top-color: var(--rule);
+      border-style: dotted;
+    }
+  }
   .readout {
     position: absolute;
     right: 2%;
@@ -387,6 +431,10 @@
     <div class="readout" aria-live="polite">
       <div class="year" id="yearReadout">—</div>
       <div class="count" id="countReadout"></div>
+    </div>
+    <div class="loading" id="loading" role="status" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <div class="loading-text" id="loadingText">Loading…</div>
     </div>
   </div>
 
@@ -614,11 +662,12 @@
     d3.selectAll("#windowSeg button").attr("aria-pressed", function () {
       return Number(this.dataset.window) === W ? "true" : "false";
     });
-    el("detail").textContent = "Loading…";
+    showLoading("Loading " + regionSpec().label + ", " + W + "-year windows…");
     var needLand = state.region !== "us";
     var landPromise = needLand ? loadLand(state.region !== "world") : Promise.resolve(null);
     Promise.all([loadWindow(W), landPromise]).then(function (results) {
       var d = results[0];
+      hideLoading();
       el("detail").textContent = "Hover a station for its Teletherm; click to open its page.";
       state.data = d;
       // the slider runs over indices into the years list
@@ -634,9 +683,20 @@
       render();
       setHash();
     }).catch(function (err) {
-      el("detail").textContent = "Couldn't load the map data for " + state.region + ", " + W + "-year window: " +
-        err + ". On the server, run update.sh to build it.";
+      showLoading("Couldn't load the map data for " + state.region + ", " + W + "-year window (" + err + "). On the server, run update.sh to build it.", true);
     });
+  }
+
+  function showLoading(text, isError) {
+    var box = el("loading");
+    el("loadingText").textContent = text;
+    box.classList.add("on");
+    box.classList.toggle("error", Boolean(isError));
+  }
+
+  function hideLoading() {
+    el("loading").classList.remove("on");
+    el("loading").classList.remove("error");
   }
 
   function nearestYearIndex(years, year) {
@@ -976,6 +1036,7 @@
 
   applyTheme(readSetting("teletherm-theme", "auto"));
   wire();
+  showLoading("Loading…");
   d3.json("../data/maps/regions.json?t=" + Math.floor(Date.now() / 600000)).then(function (regions) {
     state.regions = regions;
     var select = el("regionSelect");
@@ -1004,7 +1065,7 @@
     }
     setRegion(state.region);
   }).catch(function (err) {
-    el("detail").textContent = "Couldn't load data/maps/regions.json: " + err + ". On the server, run update.sh to build it.";
+    showLoading("Couldn't load data/maps/regions.json (" + err + "). On the server, run update.sh to build it.", true);
   });
 }());
 </script>
