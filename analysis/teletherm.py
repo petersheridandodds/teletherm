@@ -41,6 +41,7 @@ import calendar
 import csv
 import datetime
 import json
+import multiprocessing
 import os
 import sys
 import warnings
@@ -440,6 +441,52 @@ def compute_station(station, years, tmax, tmin, smoother, weekly=None):
     return out
 
 
+WORKER_SMOOTHER = None
+
+
+def init_worker(smoother):
+    global WORKER_SMOOTHER
+    WORKER_SMOOTHER = smoother
+
+
+def process_station(args):
+    """Worker: compute one station, write its JSON, return its summary entry."""
+    station, out_dir = args
+    loaded = load_station_daily(os.path.join(PARSED_DIR, "daily", station["id"] + ".csv"))
+    if loaded is None:
+        return None
+    years, tmax, tmin, weekly = loaded
+    result = compute_station(station, years, tmax, tmin, WORKER_SMOOTHER, weekly)
+    with open(os.path.join(out_dir, station["id"] + ".json"), "w", newline="\n") as handle:
+        json.dump(result, handle, separators=(",", ":"))
+        handle.write("\n")
+    latest = None
+    for rec in reversed(result["windows"].get("25", [])):
+        if rec["s"] is not None and rec["w"] is not None:
+            latest = rec
+            break
+    return {
+        "id": station["id"],
+        "country": result["country"],
+        "h": result["hemisphere"],
+        "name": result["name"],
+        "state": station["state"],
+        "lat": result["lat"],
+        "lon": result["lon"],
+        "year0": result["year0"],
+        "year1": result["year1"],
+        "latest25": None
+        if latest is None
+        else {
+            "y": latest["y"],
+            "sd": latest["s"]["d"],
+            "st": latest["s"]["t"],
+            "wd": latest["w"]["d"],
+            "wt": latest["w"]["t"],
+        },
+    }
+
+
 def main():
     only = set(sys.argv[1:])
     stations = []
@@ -455,45 +502,16 @@ def main():
         "built": datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
         "stations": [],
     }
-    for k, station in enumerate(stations):
-        loaded = load_station_daily(os.path.join(PARSED_DIR, "daily", station["id"] + ".csv"))
-        if loaded is None:
-            continue
-        years, tmax, tmin, weekly = loaded
-        result = compute_station(station, years, tmax, tmin, smoother, weekly)
-        with open(os.path.join(out_dir, station["id"] + ".json"), "w", newline="\n") as handle:
-            json.dump(result, handle, separators=(",", ":"))
-            handle.write("\n")
-        ## summary: latest 25-year Teletherms, for the station picker and maps
-        latest = None
-        for rec in reversed(result["windows"].get("25", [])):
-            if rec["s"] is not None and rec["w"] is not None:
-                latest = rec
-                break
-        summary["stations"].append(
-            {
-                "id": station["id"],
-                "country": result["country"],
-                "h": result["hemisphere"],
-                "name": result["name"],
-                "state": station["state"],
-                "lat": result["lat"],
-                "lon": result["lon"],
-                "year0": result["year0"],
-                "year1": result["year1"],
-                "latest25": None
-                if latest is None
-                else {
-                    "y": latest["y"],
-                    "sd": latest["s"]["d"],
-                    "st": latest["s"]["t"],
-                    "wd": latest["w"]["d"],
-                    "wt": latest["w"]["t"],
-                },
-            }
-        )
-        if (k + 1) % 100 == 0:
-            print(f"  {k + 1} stations", file=sys.stderr)
+    workers = max(1, (os.cpu_count() or 2) - 1)
+    jobs = [(station, out_dir) for station in stations]
+    done = 0
+    with multiprocessing.Pool(workers, initializer=init_worker, initargs=(smoother,)) as pool:
+        for entry in pool.imap(process_station, jobs, chunksize=4):
+            if entry is not None:
+                summary["stations"].append(entry)
+            done += 1
+            if done % 500 == 0:
+                print(f"  {done} stations", file=sys.stderr)
 
     with open(os.path.join(SITE_DATA_DIR, "summary.json"), "w", newline="\n") as handle:
         json.dump(summary, handle, separators=(",", ":"))

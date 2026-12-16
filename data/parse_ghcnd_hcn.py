@@ -30,7 +30,10 @@ Any value with a non-blank QFLAG (failed a QA check) is treated as missing.
 
 import calendar
 import csv
+import hashlib
 import io
+import json
+import multiprocessing
 import os
 import sys
 import tarfile
@@ -182,6 +185,20 @@ def parse_dly_text(text):
     return daily, counts
 
 
+def parse_and_write(args):
+    """
+    Worker: parse one station's .dly text and write its daily CSV.
+    Returns (station_id, digest, coverage_rows).
+    """
+    station_id, text, daily_dir = args
+    daily, counts = parse_dly_text(text)
+    write_station_daily(os.path.join(daily_dir, station_id + ".csv"), daily)
+    rows = []
+    for (year, element), (ndays, nvalid) in sorted(counts.items()):
+        rows.append([station_id, year, element, ndays, nvalid, f"{nvalid / ndays:.4f}"])
+    return station_id, hashlib.sha1(text.encode("ascii")).hexdigest(), rows
+
+
 def write_station_daily(path, daily):
     with open(path, "w", newline="\n") as handle:
         writer = csv.writer(handle, lineterminator="\n")
@@ -225,8 +242,27 @@ def main():
         for station in sorted(stations, key=lambda s: s["id"]):
             writer.writerow(station)
 
-    coverage_rows = []
+    ## Digests of each station's .dly text from the last run: a station whose
+    ## text is unchanged is not reparsed, and its coverage rows are reused.
+    digest_path = os.path.join(OUT_DIR, "digests.json")
+    old_digests = {}
+    old_coverage = {}
+    if os.path.exists(digest_path):
+        with open(digest_path) as handle:
+            old_digests = json.load(handle)
+        coverage_path = os.path.join(OUT_DIR, "coverage.csv")
+        if os.path.exists(coverage_path):
+            with open(coverage_path, newline="") as handle:
+                reader = csv.reader(handle)
+                next(reader, None)
+                for row in reader:
+                    old_coverage.setdefault(row[0], []).append(row)
+
+    coverage_by_station = {}
+    new_digests = {}
     nparsed = 0
+    nskipped = 0
+    jobs = []
     with tarfile.open(tarball_path, "r:gz") as archive:
         for member in archive:
             if not member.isfile():
@@ -237,23 +273,39 @@ def main():
             station_id = filename[:-4]
             if station_id not in station_ids:
                 continue
-            text = archive.extractfile(member).read().decode("ascii")
-            daily, counts = parse_dly_text(text)
-            write_station_daily(os.path.join(daily_dir, station_id + ".csv"), daily)
-            for (year, element), (ndays, nvalid) in sorted(counts.items()):
-                coverage_rows.append(
-                    [station_id, year, element, ndays, nvalid, f"{nvalid / ndays:.4f}"]
-                )
+            text = archive.extractfile(member).read().decode("ascii", errors="replace")
+            digest = hashlib.sha1(text.encode("ascii", errors="replace")).hexdigest()
+            csv_path = os.path.join(daily_dir, station_id + ".csv")
+            if old_digests.get(station_id) == digest and station_id in old_coverage and os.path.exists(csv_path):
+                coverage_by_station[station_id] = old_coverage[station_id]
+                new_digests[station_id] = digest
+                nskipped += 1
+                continue
+            jobs.append((station_id, text, daily_dir))
+    print(f"{nskipped} stations unchanged since last parse; parsing {len(jobs)}", file=sys.stderr)
+
+    workers = max(1, (os.cpu_count() or 2) - 1)
+    with multiprocessing.Pool(workers) as pool:
+        for station_id, digest, rows in pool.imap_unordered(parse_and_write, jobs, chunksize=8):
+            coverage_by_station[station_id] = rows
+            new_digests[station_id] = digest
             nparsed += 1
-            if nparsed % 100 == 0:
+            if nparsed % 500 == 0:
                 print(f"  parsed {nparsed} stations", file=sys.stderr)
+
+    coverage_rows = []
+    for station_id in sorted(coverage_by_station):
+        coverage_rows.extend(coverage_by_station[station_id])
+    with open(digest_path, "w", newline="\n") as handle:
+        json.dump(new_digests, handle)
+        handle.write("\n")
 
     with open(os.path.join(OUT_DIR, "coverage.csv"), "w", newline="\n") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(["id", "year", "element", "ndays", "nvalid", "fraction"])
         writer.writerows(coverage_rows)
 
-    print(f"parsed {nparsed} station files")
+    print(f"parsed {nparsed} station files, {nskipped} reused")
     missing = station_ids - set(row[0] for row in coverage_rows)
     if missing:
         print(f"roster stations with no .dly in tarball: {len(missing)}")
