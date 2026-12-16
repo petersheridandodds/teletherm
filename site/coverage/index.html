@@ -171,6 +171,9 @@
   }
   button.play {
     font: inherit;
+    font-size: 0.95rem;
+    line-height: 1;
+    min-width: 2.6rem;
     background: transparent;
     color: var(--ink);
     border: 1px solid var(--rule);
@@ -339,7 +342,7 @@
       <option value="0.8" selected>4 in 5</option>
       <option value="1">every year</option>
     </select>
-    <button type="button" class="play" id="playButton">Play</button>
+    <button type="button" class="play" id="playButton" aria-label="Play" title="Play">&#9654;</button>
   </div>
 
   <div class="timeline" id="timeline">
@@ -643,7 +646,9 @@
 
   function togglePlay() {
     state.playing = !state.playing;
-    playButton.textContent = state.playing ? "Pause" : "Play";
+    playButton.innerHTML = state.playing ? "&#10074;&#10074;" : "&#9654;";
+    playButton.setAttribute("aria-label", state.playing ? "Pause" : "Play");
+    playButton.title = state.playing ? "Pause" : "Play";
     if (state.playing) {
       if (state.endYear >= state.data.year1) {
         state.endYear = state.data.year0 + state.windowYears - 1;
