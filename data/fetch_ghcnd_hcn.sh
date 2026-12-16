@@ -36,6 +36,7 @@ want=$(head -1 raw/ghcnd-version.new.txt)
 curl -fsSL -o raw/ghcnd-stations.txt "$base/ghcnd-stations.txt"
 curl -fsSL -o raw/ghcnd-inventory.txt "$base/ghcnd-inventory.txt"
 curl -fsSL -o raw/mingle-list.txt "$base/mingle-list.txt"
+curl -fsSL -o raw/ghcnd-countries.txt "$base/ghcnd-countries.txt"
 
 if [[ $force -eq 0 && "$have" == "$want" && -f "$tarball" ]]
 then
