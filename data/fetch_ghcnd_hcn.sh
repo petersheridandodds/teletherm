@@ -6,6 +6,9 @@
 ## Skips the tarball download when NCEI's version string is unchanged since
 ## the last pull; ./fetch_ghcnd_hcn.sh --force downloads regardless.
 ##
+## Scope: the file data/scope holds "hcn" (the 1218 US HCN stations, 300 MB
+## tarball) or "world" (all of GHCN-Daily, 3.7 GB). Absent means hcn.
+##
 ## Note: the tarball is ghcnd_hcn.tar.gz (underscore) on the server,
 ## despite the hyphenated name given in NCEI's readme.txt.
 
@@ -13,8 +16,20 @@ set -e
 
 base="https://www.ncei.noaa.gov/pub/data/ghcn/daily"
 stamp=$(date +%Y-%m-%d)
-tarball="raw/ghcnd_hcn.tar.gz"
-min_bytes=100000000
+scope="hcn"
+if [[ -f scope ]]
+then
+    scope=$(head -1 scope | tr -d " ")
+fi
+if [[ "$scope" == "world" ]]
+then
+    remote_name="ghcnd_all.tar.gz"
+    min_bytes=2000000000
+else
+    remote_name="ghcnd_hcn.tar.gz"
+    min_bytes=100000000
+fi
+tarball="raw/$remote_name"
 force=0
 if [[ "$1" == "--force" ]]
 then
@@ -48,13 +63,13 @@ fi
 ## Keep the previous pull.
 if [[ -f "$tarball" ]]
 then
-    mv "$tarball" raw/ghcnd_hcn.previous.tar.gz
+    mv "$tarball" "raw/${remote_name%.tar.gz}.previous.tar.gz"
 fi
 
 ## -f makes curl fail on HTTP errors instead of saving the error page.
-curl -fSL -o "$tarball" "$base/ghcnd_hcn.tar.gz"
+curl -fSL -o "$tarball" "$base/$remote_name"
 
-## Sanity check: the tarball is ~300 MB; anything small is an error page.
+## Sanity check: anything well under the expected size is an error page.
 ## wc -c rather than stat: works on both GNU and BSD.
 size=$(wc -c < "$tarball" | tr -d " ")
 if (( size < min_bytes ))
@@ -70,7 +85,7 @@ tar -tzf "$tarball" > /dev/null
 mv raw/ghcnd-version.new.txt raw/ghcnd-version.txt
 
 ## Record what was pulled and when.
-echo "$stamp $size $want" >> raw/fetch-log.txt
+echo "$stamp $scope $size $want" >> raw/fetch-log.txt
 
 echo "fetched: $want"
 echo "tarball: $size bytes"

@@ -404,6 +404,8 @@
   }
 
   function prepare(data) {
+    // this map is the US network; world stations get their own map later
+    data.stations = data.stations.filter(function (s) { return s.hcn === undefined || s.hcn === 1; });
     var nyears = data.year1 - data.year0 + 1;
     var nst = data.stations.length;
     state.goodYears = new Array(nst);

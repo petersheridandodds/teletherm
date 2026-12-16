@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
 """
-Build the compact per-window files the maps page animates from.
+Build the compact per-region, per-window files the maps page animates from.
 
 Reads:  ../site/data/stations/<id>.json  (written by teletherm.py)
-Writes: ../site/data/maps/maps_<W>.json   for each window length W
+Writes: ../site/data/maps/regions.json
+        ../site/data/maps/maps_<region>_<W>.json   for each region and window W
 
-Structure of maps_025.json:
+A region is a bounding box (lon0, lat0, lon1, lat1) or, for the US, a
+country code (so Alaska and Hawaii come along for the Albers USA insets).
+The world file samples end-years every WORLD_STEP years to keep it small;
+the others carry every year.
+
+Structure of maps_<region>_<W>.json:
     {
-      "window": 25,
-      "year0": 1893,            first end-year with any station
-      "year1": 2025,            last end-year
+      "region": "europe", "window": 25,
+      "years": [1919, 1920, ...],            end-years present, in order
       "stations": [
-        {"id": "USW00014742", "name": "Burlington International Airport",
-         "state": "VT", "lat": 44.47, "lon": -73.15,
+        {"id": "...", "name": "...", "state": "VT", "country": "US", "h": "N",
+         "lat": 44.47, "lon": -73.15,
          "sd": "...", "se": "...", "wd": "...", "we": "..."},
         ...
       ]
     }
-Each of sd/se/wd/we is a string with one 3-character base-36 token per
-end-year from year0 to year1: the Summer Teletherm day (sd), its extent
-(se), the Winter Teletherm day (wd), its extent (we).  "000" means no
-Teletherm for that window.  3 base-36 digits cover 0..46655, so days
-(1..365) and extents (1..365) fit with room.
+Each of sd/se/wd/we is one 3-character base-36 token per entry of "years":
+Summer Teletherm day, its extent, Winter Teletherm day, its extent, with
+"000" meaning no Teletherm for that window.  Days are calendar day-of-year
+whichever hemisphere the station is in.
 
 Usage (from analysis/):
     python3 make_maps_json.py
@@ -34,7 +38,26 @@ import os
 STATIONS_DIR = os.path.join("..", "site", "data", "stations")
 OUT_DIR = os.path.join("..", "site", "data", "maps")
 WINDOWS = (10, 25, 33, 50)
+WORLD_STEP = 5
 DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+## Regions: label, then either {"country": code} or {"bbox": [lon0, lat0, lon1, lat1]}.
+## Order here is the order in the page's picker.
+REGIONS = [
+    ("world", "World", {"bbox": [-180, -60, 180, 85]}),
+    ("us", "United States", {"country": "US"}),
+    ("canada", "Canada", {"country": "CA"}),
+    ("mexico", "Mexico and Central America", {"bbox": [-118, 7, -77, 33]}),
+    ("europe", "Europe", {"bbox": [-25, 34, 45, 72]}),
+    ("russia", "Russia and Central Asia", {"bbox": [27, 35, 180, 78]}),
+    ("east-asia", "East Asia", {"bbox": [73, 18, 146, 54]}),
+    ("south-asia", "South Asia", {"bbox": [60, 5, 98, 38]}),
+    ("southeast-asia", "Southeast Asia", {"bbox": [92, -11, 142, 24]}),
+    ("middle-east", "Middle East and North Africa", {"bbox": [-18, 12, 63, 42]}),
+    ("africa", "Sub-Saharan Africa", {"bbox": [-20, -36, 52, 20]}),
+    ("south-america", "South America", {"bbox": [-82, -56, -34, 13]}),
+    ("australia", "Australia and New Zealand", {"bbox": [112, -48, 180, -10]}),
+]
 
 
 def base36(n):
@@ -47,59 +70,91 @@ def base36(n):
     return out.rjust(3, "0")
 
 
+def in_region(station, spec):
+    if "country" in spec:
+        return station["country"] == spec["country"]
+    lon0, lat0, lon1, lat1 = spec["bbox"]
+    return lon0 <= station["lon"] <= lon1 and lat0 <= station["lat"] <= lat1
+
+
 def main():
     paths = sorted(glob.glob(os.path.join(STATIONS_DIR, "*.json")))
     stations = []
     for path in paths:
         with open(path) as handle:
-            stations.append(json.load(handle))
+            st = json.load(handle)
+        st.setdefault("country", st["id"][0:2])
+        st.setdefault("hemisphere", "S" if st["lat"] < 0 else "N")
+        stations.append(st)
     print(f"read {len(stations)} station files")
     os.makedirs(OUT_DIR, exist_ok=True)
 
-    for W in WINDOWS:
-        key = str(W)
-        years_seen = set()
-        for st in stations:
-            for rec in st["windows"].get(key, []):
-                years_seen.add(rec["y"])
-        if not years_seen:
+    region_index = []
+    for slug, label, spec in REGIONS:
+        members = [st for st in stations if in_region(st, spec)]
+        if not members:
             continue
-        year0 = min(years_seen)
-        year1 = max(years_seen)
-        nyears = year1 - year0 + 1
-        out_stations = []
-        for st in stations:
-            sd = ["000"] * nyears
-            se = ["000"] * nyears
-            wd = ["000"] * nyears
-            we = ["000"] * nyears
-            for rec in st["windows"].get(key, []):
-                i = rec["y"] - year0
-                if rec["s"] is not None:
-                    sd[i] = base36(rec["s"]["d"])
-                    se[i] = base36(rec["s"]["e"])
-                if rec["w"] is not None:
-                    wd[i] = base36(rec["w"]["d"])
-                    we[i] = base36(rec["w"]["e"])
-            out_stations.append(
-                {
-                    "id": st["id"],
-                    "name": st["name"],
-                    "state": st["state"],
-                    "lat": round(st["lat"], 3),
-                    "lon": round(st["lon"], 3),
-                    "sd": "".join(sd),
-                    "se": "".join(se),
-                    "wd": "".join(wd),
-                    "we": "".join(we),
-                }
-            )
-        payload = {"window": W, "year0": year0, "year1": year1, "stations": out_stations}
-        out_path = os.path.join(OUT_DIR, f"maps_{W:03d}.json")
-        with open(out_path, "w", newline="\n") as handle:
-            json.dump(payload, handle, separators=(",", ":"))
-            handle.write("\n")
-        print(f"wrote {out_path}: {len(out_stations)} stations, {year0}-{year1}, {os.path.getsize(out_path)} bytes")
+        entry = {"slug": slug, "label": label, "stations": len(members)}
+        entry.update(spec)
+        region_index.append(entry)
+        for W in WINDOWS:
+            key = str(W)
+            years_seen = set()
+            for st in members:
+                for rec in st["windows"].get(key, []):
+                    years_seen.add(rec["y"])
+            if not years_seen:
+                continue
+            year0 = min(years_seen)
+            year1 = max(years_seen)
+            if slug == "world":
+                years = list(range(year1, year0 - 1, -WORLD_STEP))[::-1]
+            else:
+                years = list(range(year0, year1 + 1))
+            index = {y: i for i, y in enumerate(years)}
+            out_stations = []
+            for st in members:
+                n = len(years)
+                sd = ["000"] * n
+                se = ["000"] * n
+                wd = ["000"] * n
+                we = ["000"] * n
+                for rec in st["windows"].get(key, []):
+                    i = index.get(rec["y"])
+                    if i is None:
+                        continue
+                    if rec["s"] is not None:
+                        sd[i] = base36(rec["s"]["d"])
+                        se[i] = base36(rec["s"]["e"])
+                    if rec["w"] is not None:
+                        wd[i] = base36(rec["w"]["d"])
+                        we[i] = base36(rec["w"]["e"])
+                out_stations.append(
+                    {
+                        "id": st["id"],
+                        "name": st["name"],
+                        "state": st.get("state", ""),
+                        "country": st["country"],
+                        "h": st["hemisphere"],
+                        "lat": round(st["lat"], 3),
+                        "lon": round(st["lon"], 3),
+                        "sd": "".join(sd),
+                        "se": "".join(se),
+                        "wd": "".join(wd),
+                        "we": "".join(we),
+                    }
+                )
+            payload = {"region": slug, "window": W, "years": years, "stations": out_stations}
+            out_path = os.path.join(OUT_DIR, f"maps_{slug}_{W:03d}.json")
+            with open(out_path, "w", newline="\n") as handle:
+                json.dump(payload, handle, separators=(",", ":"))
+                handle.write("\n")
+        print(f"{label}: {len(members)} stations")
+
+    with open(os.path.join(OUT_DIR, "regions.json"), "w", newline="\n") as handle:
+        json.dump({"windows": list(WINDOWS), "regions": region_index}, handle, separators=(",", ":"))
+        handle.write("\n")
+    print(f"wrote regions.json with {len(region_index)} regions")
 
 
 if __name__ == "__main__":

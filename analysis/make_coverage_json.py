@@ -180,6 +180,8 @@ def main():
         records.append(
             {
                 "id": station_id,
+                "country": station.get("country", station_id[0:2]),
+                "hcn": int(station.get("hcn", 1)),
                 "coop": station["coopid"],
                 "name": clean_station_name(station["name"]),
                 "state": station["state"],

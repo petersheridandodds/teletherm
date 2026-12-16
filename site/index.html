@@ -578,7 +578,7 @@
       <p id="mainCaption"></p>
     </div>
     <div class="note">
-      <p>Data: NOAA GHCN-Daily, Historical Climatology Network subset<span id="provenance"></span>.</p>
+      <p>Data: NOAA GHCN-Daily<span id="provenance"></span>.</p>
     </div>
   </section>
 
@@ -614,7 +614,7 @@
   "use strict";
 
   var DAYS = 365;
-  var YEAR_START_DAY = 300;             // vertical axis runs day 300 (bottom) to 299 (top)
+  var YEAR_START_DAY = 300;             // vertical axis runs day 300 (bottom) to 299 (top); south: 120
   var DEFAULT_WINDOW = 25;
   var GOOD_LEVEL = 12;
   var MONTH_STARTS = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
@@ -664,9 +664,15 @@
     return MONTH_NAMES[d.month] + " " + d.dom;
   }
 
-  // position of a day on the wrapped axis: 0 at YEAR_START_DAY, 364 at the day before
+  // the wrap point: late October in the north, late April in the south, so
+  // each hemisphere's winter and summer sit whole
+  function yearStartDay() {
+    return state.station && state.station.hemisphere === "S" ? 120 : YEAR_START_DAY;
+  }
+
+  // position of a day on the wrapped axis: 0 at the wrap point, 364 at the day before
   function wrapped(day) {
-    return (day - YEAR_START_DAY + DAYS) % DAYS;
+    return (day - yearStartDay() + DAYS) % DAYS;
   }
 
   // split a circular period [a, b] into non-wrapping pieces on the wrapped axis
@@ -782,9 +788,10 @@
     var st = state.station;
     var W = String(state.windowYears);
     var recs = st.windows[W] || [];
-    el("stationName").textContent = st.name + ", " + st.state;
+    el("stationName").textContent = st.name + (st.state ? ", " + st.state : "") + (st.country && st.country !== "US" ? " (" + st.country + ")" : "");
     var spanText = "Record " + st.year0 + "–" + st.year1 + ". Station " + st.id +
-      (st.coop ? " (Cooperative Observer " + st.coop + ")" : "") + ".";
+      (st.coop ? " (Cooperative Observer " + st.coop + ")" : "") +
+      (st.hemisphere === "S" ? ". Southern hemisphere: summer is analysed on July–June years" : "") + ".";
     el("stationMeta").textContent = spanText;
     d3.selectAll("#windowSeg button").attr("aria-pressed", function () {
       return Number(this.dataset.window) === state.windowYears ? "true" : "false";
@@ -977,9 +984,9 @@
     }
     // the wrap point (Oct 27) sits at the top and bottom edges; mark it
     svg.append("text").attr("class", "month-label")
-      .attr("x", Wd - margin.right - 6).attr("y", y(0) - 3).attr("text-anchor", "end").text("day 300");
+      .attr("x", Wd - margin.right - 6).attr("y", y(0) - 3).attr("text-anchor", "end").text("day " + yearStartDay());
     svg.append("text").attr("class", "month-label")
-      .attr("x", Wd - margin.right - 6).attr("y", y(DAYS - 1) + 12).attr("text-anchor", "end").text("day 299");
+      .attr("x", Wd - margin.right - 6).attr("y", y(DAYS - 1) + 12).attr("text-anchor", "end").text("day " + (yearStartDay() - 1));
 
     // solstices
     [SUMMER_SOLSTICE, WINTER_SOLSTICE].forEach(function (d) {
@@ -1039,7 +1046,7 @@
         renderClock(r);
       }
       var dayHere = Math.round(y.invert(pt[1]));
-      var calDay = (dayHere + YEAR_START_DAY - 1) % DAYS + 1;
+      var calDay = (dayHere + yearStartDay() - 1) % DAYS + 1;
       var lines = ["<b>" + (yr - state.windowYears + 1) + "–" + yr + "</b> · pointer at day " + calDay + ", " + dayLabel(calDay)];
       if (r.s) {
         lines.push("Summer Teletherm: day " + r.s.d + ", " + dayLabel(r.s.d) + ", " + fmtTemp(r.s.t) + " high, period " + r.s.e + " days");
@@ -1075,8 +1082,8 @@
     cap.textContent = "Each column is a " + state.windowYears + "-year window ending in that year. " +
       "The square is the Teletherm, the day that is on average hottest (orange) or coldest (blue) over the window; " +
       "the grey bar is the Teletherm period, the days within " + Math.round(st.params.period_fraction * 100) +
-      "% of the extreme. The year runs from day 300 (October 27) at the bottom back around to day 299 at the top, " +
-      "so winter and summer each sit whole. Dashed lines are the solstices.";
+      "% of the extreme. The year runs from day " + yearStartDay() + " (" + dayLabel(yearStartDay()) + ") at the bottom back around to day " +
+      (yearStartDay() - 1) + " at the top, so winter and summer each sit whole. Dashed lines are the solstices.";
   }
 
   // ---- temperature panels -------------------------------------------------

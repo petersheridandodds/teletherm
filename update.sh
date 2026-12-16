@@ -29,6 +29,13 @@ before=$(git rev-parse HEAD)
 git pull --ff-only
 after=$(git rev-parse HEAD)
 
+## If the pull changed this script, run the new one instead of the rest of this one.
+if [[ -z "$UPDATE_SH_REEXEC" ]] && git diff --name-only "$before" "$after" | grep -q '^update.sh$'
+then
+    echo "update.sh changed: rerunning the new version"
+    UPDATE_SH_REEXEC=1 exec "$0" "$@"
+fi
+
 if [[ ! -d "$webroot" ]]
 then
     echo "up to date at $(git rev-parse --short HEAD)"

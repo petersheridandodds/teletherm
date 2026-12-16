@@ -24,11 +24,18 @@ it is rebuilt by the pipeline. Everything else is source.
 
 ## Data
 
-Daily maximum and minimum temperatures for the 1,218 stations of the US
-Historical Climatology Network, as carried in NOAA's GHCN-Daily archive and
-served as the tarball `ghcnd_hcn.tar.gz` (note the underscore; NCEI's readme
-says hyphen). Each monthly pull replaces the full period of record, so the
-previous tarball is kept for diffing.
+Daily maximum and minimum temperatures from NOAA's GHCN-Daily archive. Two
+scopes, chosen by the one-word file `data/scope` (absent means `hcn`):
+
+- `hcn` — the 1,218 stations of the US Historical Climatology Network,
+  tarball `ghcnd_hcn.tar.gz` (300 MB; note the underscore, NCEI's readme
+  says hyphen).
+- `world` — every station whose TMAX and TMIN both span at least 30 years
+  in `ghcnd-inventory.txt`, about 21,000 stations, tarball
+  `ghcnd_all.tar.gz` (3.7 GB). HCN stations are always included.
+
+Each monthly pull replaces the full period of record, so the previous
+tarball is kept for diffing.
 
 - `data/fetch_ghcnd_hcn.sh` downloads the tarball and the metadata files
   (`ghcnd-stations.txt`, `ghcnd-inventory.txt`, `mingle-list.txt`), skipping
@@ -69,6 +76,11 @@ For a window of W consecutive years ending in year y (W ∈ {10, 25, 33, 50}):
 6. Incomplete final years (the current year, or the last year of a closed
    station) are dropped. Windows are always W consecutive calendar years;
    absent years are rows of missing data.
+7. Hemispheres: the season whose extreme falls near New Year is analysed on
+   July–June years so it is not split. North of the equator that is winter
+   (TMIN); south of it, summer (TMAX). All days are reported as calendar
+   day-of-year, and the station page wraps its vertical axis at day 300 in
+   the north and day 120 in the south.
 
 Also computed per station: a kernel-width sweep (1 to 31 days, odd) on the
 most recent window of each length, with a stability score (smallest arc of
@@ -88,6 +100,9 @@ Other builders in `analysis/`:
   (download command in the docstring).
 - `make_places_json.py` — `site/data/places.json` from the Census places
   gazetteer, so a typed town name finds nearby stations.
+- `inventory_world.py` — counts stations with long TMAX+TMIN records by
+  country from the GHCN inventory (December 2025: 20,917 worldwide at 30
+  years, 13,029 at 50, 2,886 at 100; the US is about half of each).
 
 ## Site
 
@@ -102,9 +117,18 @@ Static, no server. D3 from cdnjs; everything else is one file per page.
   Teletherms, dashed solstices. Temperature panels, kernel-width sweep panel,
   weekly coverage grid. URL hash carries station and window
   (`#USW00014742/25`), so every station view is a link.
+- `site/maps/index.html` — Teletherm maps: one arrow per station (direction
+  = day of year as a clock, colour = days after that hemisphere's solstice,
+  size = period length), summer/winter, window length, year slider with
+  play, a region picker (world, US, Canada, Europe, Russia and Central Asia,
+  East/South/Southeast Asia, Middle East and North Africa, sub-Saharan
+  Africa, South America, Australia and New Zealand), histogram and colour
+  wheel. Basemap from Natural Earth via jsDelivr (`world-atlas`), not used
+  for the US. Data: `analysis/make_maps_json.py` writes one file per region
+  and window; the world file samples every fifth year.
 - `site/coverage/index.html` — the lights map: which stations qualify for a
   Teletherm at each window length, year by year, with a draggable window on
-  the national count curve.
+  the national count curve. US only for now.
 - `site/about.html` — skeleton.
 
 Design notes: laptop first, works on a phone; light and dark; reduced
@@ -119,8 +143,10 @@ zsh in `~/bin` via micromamba):
 
 ```
 cd ~/work/patterns/2026-11teletherm
+./update.sh                  # pull from GitHub, rebuild what changed, publish
 ./run_pipeline.sh            # fetch (if new), parse (if new), compute, publish
 ./run_pipeline.sh --force    # redo everything
+echo world > data/scope      # switch to the world scope before the next run
 ```
 
 Publishing is an `rsync --delete` of `site/` into `~/www/teletherm/`,
@@ -155,7 +181,7 @@ this per station.
 - National maps of Teletherm date and shift; the coverage figure for the
   paper.
 - Hibernate Teletherm party page ("your Winter Teletherm is in N days").
-- World: `ghcnd_all.tar.gz`, inventory-based roster, hemisphere-aware year
-  boundaries and wrap point, °C outside the US, world gazetteer.
+- World, remaining: °C outside the US, world gazetteer for town search, the
+  lights map for regions, Teletherm-shift maps (one window against another).
 - Paper: one global paper, with switching as the dynamical-systems core and
   the kernel-width stability score tested against switching rate.

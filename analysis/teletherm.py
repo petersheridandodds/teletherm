@@ -9,9 +9,10 @@ Method (after Dodds et al., "Tracking the Teletherms", arXiv:1508.05938):
      calendar day's mean daily maximum temperature (for the Summer Teletherm)
      and mean daily minimum temperature (for the Winter Teletherm) across the
      years in the window.  Feb 29 is dropped so every year has 365 days.
-     Summer windows are calendar years Jan-Dec; winter windows are July-June
-     years, so the W-year winter window ending in y runs from July of year
-     y-W to June of year y.
+     The season whose extreme falls near New Year is analysed on July-June
+     years so it is not split: in the northern hemisphere that is winter
+     (TMIN), in the southern hemisphere summer (TMAX).  A W-year July-June
+     window ending in y runs from July of year y-W to June of year y.
   2. Smooth the 365-day mean curve with a Gaussian window of width
      SMOOTH_DAYS (MATLAB gausswin(N, alpha=2): sigma = (N-1)/4), applied
      circularly around the year.
@@ -308,12 +309,13 @@ def circular_spread(days):
     return DAYS - max(gaps)
 
 
-def kernel_sweep(summer_mean, winter_mean):
+def kernel_sweep(summer_mean, winter_mean, summer_wrapped=False, winter_wrapped=True):
     """
     Teletherm day for each kernel width, on the latest window's mean curves.
-    Winter days are reported in calendar day-of-year.  Also a stability score:
-    the spread of days over widths of 7 and above, where the choice of
-    kernel should no longer matter much.
+    Days are reported in calendar day-of-year whichever season was analysed
+    on July-June years.  Also a stability score: the spread of days over
+    widths of 7 and above, where the choice of kernel should no longer
+    matter much.
     """
     july1 = int(MONTH_STARTS[6])
     summer_days = []
@@ -322,8 +324,8 @@ def kernel_sweep(summer_mean, winter_mean):
         smoother = gaussian_window(width, SMOOTH_ALPHA)
         s = extreme_from_curve(summer_mean, smoother, True)
         w = extreme_from_curve(winter_mean, smoother, False)
-        summer_days.append(s["d"])
-        winter_days.append((w["d"] - 1 + july1) % DAYS + 1)
+        summer_days.append((s["d"] - 1 + july1) % DAYS + 1 if summer_wrapped else s["d"])
+        winter_days.append((w["d"] - 1 + july1) % DAYS + 1 if winter_wrapped else w["d"])
     settled = [i for i, width in enumerate(SWEEP_WIDTHS) if width >= 7]
     return {
         "widths": list(SWEEP_WIDTHS),
@@ -341,9 +343,23 @@ def coverage_hex(values):
 
 
 def compute_station(station, years, tmax, tmin, smoother, weekly=None):
-    winter_years, tmin_shifted = july_june_years(years, tmin)
+    southern = float(station["lat"]) < 0
+    ## the season that straddles New Year is analysed on July-June years
+    if southern:
+        summer_rows_all = july_june_years(years, tmax)[1]
+        summer_wrapped = True
+        winter_rows_all = tmin
+        winter_wrapped = False
+    else:
+        summer_rows_all = tmax
+        summer_wrapped = False
+        winter_rows_all = july_june_years(years, tmin)[1]
+        winter_wrapped = True
+    wrapped_years = years + 1
     out = {
         "id": station["id"],
+        "country": station.get("country", station["id"][0:2]),
+        "hemisphere": "S" if southern else "N",
         "coop": station["coopid"],
         "name": clean_station_name(station["name"]),
         "state": station["state"],
@@ -375,15 +391,28 @@ def compute_station(station, years, tmax, tmin, smoother, weekly=None):
         latest_means = None
         for end_index in range(W - 1, len(years)):
             end_year = int(years[end_index])
-            rows = tmax[end_index - W + 1 : end_index + 1]
-            s = window_teletherm(rows, smoother, True)
-            ## winter window ending in calendar year end_year uses July-June
-            ## years ending in end_year (which is winter_years == end_year)
-            wi = np.where(winter_years == end_year)[0]
-            w = None
-            if len(wi) == 1 and wi[0] - W + 1 >= 0:
-                wrows = tmin_shifted[wi[0] - W + 1 : wi[0] + 1]
-                w = window_teletherm(wrows, smoother, False)
+
+            def season_record(rows_all, wrapped, want_max):
+                """Teletherm record for this window, or None; days in calendar day-of-year."""
+                if wrapped:
+                    wi = np.where(wrapped_years == end_year)[0]
+                    if len(wi) != 1 or wi[0] - W + 1 < 0:
+                        return None
+                    rows = rows_all[wi[0] - W + 1 : wi[0] + 1]
+                else:
+                    rows = rows_all[end_index - W + 1 : end_index + 1]
+                found = window_teletherm(rows, smoother, want_max)
+                if found is None:
+                    return None
+                if wrapped:
+                    july1 = int(MONTH_STARTS[6])
+                    found["d"] = (found["d"] - 1 + july1) % DAYS + 1
+                    found["p"] = [[(a - 1 + july1) % DAYS + 1, (b - 1 + july1) % DAYS + 1] for a, b in found["p"]]
+                    found["curve"] = np.roll(found["curve"], july1)
+                return found
+
+            s = season_record(summer_rows_all, summer_wrapped, True)
+            w = season_record(winter_rows_all, winter_wrapped, False)
             if s is None and w is None:
                 continue
             record_s = None
@@ -392,18 +421,11 @@ def compute_station(station, years, tmax, tmin, smoother, weekly=None):
                 record_s = {k: v for k, v in s.items() if k not in ("curve", "mean_curve")}
             if w is not None:
                 record_w = {k: v for k, v in w.items() if k not in ("curve", "mean_curve")}
-                ## winter day is in July-June coordinates; convert to calendar
-                ## day of year so the site can plot both on one axis
-                record_w["d"] = (record_w["d"] - 1 + int(MONTH_STARTS[6])) % DAYS + 1
-                record_w["p"] = [
-                    [(a - 1 + int(MONTH_STARTS[6])) % DAYS + 1, (b - 1 + int(MONTH_STARTS[6])) % DAYS + 1]
-                    for a, b in record_w["p"]
-                ]
             summer.append({"y": end_year, "s": record_s})
             winter.append({"y": end_year, "w": record_w})
             if s is not None and w is not None:
-                latest_curves = (s["curve"], np.roll(w["curve"], int(MONTH_STARTS[6])))
-                latest_means = (s["mean_curve"], w["mean_curve"])
+                latest_curves = (s["curve"], w["curve"])
+                latest_means = (s["mean_curve"], w["mean_curve"], summer_wrapped, winter_wrapped)
         merged = []
         for rs, rw in zip(summer, winter):
             merged.append({"y": rs["y"], "s": rs["s"], "w": rw["w"]})
@@ -414,7 +436,7 @@ def compute_station(station, years, tmax, tmin, smoother, weekly=None):
                 "tmin": [round(float(v), 1) for v in latest_curves[1]],
             }
         if latest_means is not None:
-            out["sweep"][str(W)] = kernel_sweep(latest_means[0], latest_means[1])
+            out["sweep"][str(W)] = kernel_sweep(latest_means[0], latest_means[1], latest_means[2], latest_means[3])
     return out
 
 
@@ -451,6 +473,8 @@ def main():
         summary["stations"].append(
             {
                 "id": station["id"],
+                "country": result["country"],
+                "h": result["hemisphere"],
                 "name": result["name"],
                 "state": station["state"],
                 "lat": result["lat"],

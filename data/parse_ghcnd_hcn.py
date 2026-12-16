@@ -10,8 +10,10 @@ Input (in raw/):
                          for the ~78 HCN stations carried under WBAN "USW" IDs)
 
 Output (in parsed/):
-    stations.csv              id, network, coopid, lat, lon, elev_m, state, name
-                              network is COOP or WBAN; coopid blank if unresolved
+    stations.csv              id, country, hcn, network, coopid, lat, lon, elev_m, state, name
+                              country is the FIPS code from the id; hcn is 1 for the
+                              1218 US HCN stations; network is COOP or WBAN (US) or the
+                              id's network letter; coopid blank if unresolved
     daily/<id>.csv            year, month, day, tmax_f, tmin_f  (blank = missing or flagged)
     coverage.csv              id, year, element, ndays, nvalid, fraction
 
@@ -38,6 +40,40 @@ RAW_DIR = "raw"
 OUT_DIR = "parsed"
 ELEMENTS = ("TMAX", "TMIN")
 MISSING = -9999
+## World scope: a station qualifies when both TMAX and TMIN span at least
+## this many years in ghcnd-inventory.txt (HCN stations always qualify).
+WORLD_MIN_YEARS = 30
+
+
+def read_scope():
+    """'hcn' or 'world', from the file data/scope; absent means hcn."""
+    if os.path.exists("scope"):
+        with open("scope") as handle:
+            word = handle.readline().strip()
+        if word == "world":
+            return "world"
+    return "hcn"
+
+
+def long_record_stations(path, min_years):
+    """Station ids whose TMAX and TMIN both span >= min_years in the inventory."""
+    spans = {}
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            element = line[31:35]
+            if element not in ELEMENTS:
+                continue
+            station_id = line[0:11]
+            spans.setdefault(station_id, {})[element] = (int(line[36:40]), int(line[41:45]))
+    keep = set()
+    for station_id, record in spans.items():
+        if "TMAX" not in record or "TMIN" not in record:
+            continue
+        start = max(record["TMAX"][0], record["TMIN"][0])
+        end = min(record["TMAX"][1], record["TMIN"][1])
+        if end - start + 1 >= min_years:
+            keep.add(station_id)
+    return keep
 
 
 def tenths_c_to_f(value_tenths_c):
@@ -75,15 +111,19 @@ def parse_mingle_list(path):
     return coop_by_id
 
 
-def parse_station_roster(path, coop_by_id):
-    """Return a list of HCN station dicts from ghcnd-stations.txt."""
+def parse_station_roster(path, coop_by_id, scope="hcn", long_ids=None):
+    """
+    Return a list of station dicts from ghcnd-stations.txt: the HCN
+    stations, plus (world scope) every station with a long enough record.
+    """
     stations = []
-    with open(path, "r", encoding="utf-8") as handle:
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             hcn_flag = line[76:79].strip()
-            if hcn_flag != "HCN":
-                continue
             station_id = line[0:11]
+            if hcn_flag != "HCN":
+                if scope != "world" or long_ids is None or station_id not in long_ids:
+                    continue
             network_code = station_id[2]
             if network_code == "C":
                 network = "COOP"
@@ -96,6 +136,8 @@ def parse_station_roster(path, coop_by_id):
                 coopid = coop_by_id.get(station_id, "")
             record = {
                 "id": station_id,
+                "country": station_id[0:2],
+                "hcn": 1 if hcn_flag == "HCN" else 0,
                 "network": network,
                 "coopid": coopid,
                 "lat": float(line[12:20]),
@@ -154,24 +196,29 @@ def write_station_daily(path, daily):
 
 
 def main():
-    tarball_path = os.path.join(RAW_DIR, "ghcnd_hcn.tar.gz")
+    scope = read_scope()
+    tarball_path = os.path.join(RAW_DIR, "ghcnd_all.tar.gz" if scope == "world" else "ghcnd_hcn.tar.gz")
     roster_path = os.path.join(RAW_DIR, "ghcnd-stations.txt")
     daily_dir = os.path.join(OUT_DIR, "daily")
     os.makedirs(daily_dir, exist_ok=True)
 
     mingle_path = os.path.join(RAW_DIR, "mingle-list.txt")
     coop_by_id = parse_mingle_list(mingle_path) if os.path.exists(mingle_path) else {}
-    stations = parse_station_roster(roster_path, coop_by_id)
+    long_ids = None
+    if scope == "world":
+        long_ids = long_record_stations(os.path.join(RAW_DIR, "ghcnd-inventory.txt"), WORLD_MIN_YEARS)
+        print(f"world scope: {len(long_ids)} stations with >= {WORLD_MIN_YEARS} years of TMAX and TMIN")
+    stations = parse_station_roster(roster_path, coop_by_id, scope, long_ids)
     unresolved = [s["id"] for s in stations if s["coopid"] == ""]
     if unresolved:
         print(f"stations with no COOP id resolved: {len(unresolved)} {unresolved[:10]}")
     station_ids = set(station["id"] for station in stations)
-    print(f"HCN stations in roster: {len(stations)}")
+    print(f"stations in roster ({scope}): {len(stations)}")
 
     with open(os.path.join(OUT_DIR, "stations.csv"), "w", newline="\n") as handle:
         writer = csv.DictWriter(
             handle,
-            fieldnames=["id", "network", "coopid", "lat", "lon", "elev_m", "state", "name"],
+            fieldnames=["id", "country", "hcn", "network", "coopid", "lat", "lon", "elev_m", "state", "name"],
             lineterminator="\n",
         )
         writer.writeheader()
