@@ -521,7 +521,9 @@
     d3.selectAll("#windowSeg button").attr("aria-pressed", function () {
       return Number(this.dataset.window) === W ? "true" : "false";
     });
+    el("detail").textContent = "Loading…";
     loadWindow(W).then(function (d) {
+      el("detail").textContent = "Hover a station for its Teletherm; click to open its page.";
       state.data = d;
       slider.min = d.year0;
       slider.max = d.year1;
@@ -535,6 +537,9 @@
       buildMap();
       render();
       setHash();
+    }).catch(function (err) {
+      el("detail").textContent = "Couldn't load the map data for the " + W + "-year window (data/maps/maps_" +
+        ("000" + W).slice(-3) + ".json): " + err + ". On the server, run update.sh to build it.";
     });
   }
 
