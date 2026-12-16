@@ -192,16 +192,17 @@ def load_station_daily(path):
 
 def july_june_years(years, values):
     """
-    Rearrange calendar-year rows into July-June rows.  Row for 'winter year' y
-    holds July-December of y-1 followed by January-June of y.  Returns
-    (winter_years, values_shifted).
+    Rearrange calendar-year rows into July-June rows.  Row i, labelled with
+    wrapped year years[i] + 1, holds July-December of years[i] followed by
+    January-June of years[i] + 1.  The last row has no January-June half.
+    Returns (wrapped_years, values_shifted).
     """
     july1 = int(MONTH_STARTS[6])  # index of July 1 (0-based: 181)
-    winter_years = years + 1
+    wrapped_years = years + 1
     shifted = np.full_like(values, np.nan)
     shifted[:, : DAYS - july1] = values[:, july1:]
-    shifted[1:, DAYS - july1 :] = values[:-1, :july1]
-    return winter_years, shifted
+    shifted[:-1, DAYS - july1 :] = values[1:, :july1]
+    return wrapped_years, shifted
 
 
 def periods_from_mask(mask):
