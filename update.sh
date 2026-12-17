@@ -76,5 +76,7 @@ then
 fi
 cd ..
 
+mkdir -p site/data
+printf '{"commit":"%s","deployed":"%s"}\n' "$(git rev-parse --short HEAD)" "$(date '+%Y-%m-%d %H:%M %Z')" > site/data/version.json
 rsync -a --delete site/ "$webroot/"
 echo "deployed $(git rev-parse --short HEAD) to $webroot"

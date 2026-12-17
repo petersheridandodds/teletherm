@@ -122,6 +122,8 @@ def main():
             continue
         entry = {"slug": slug, "label": label, "stations": len(members)}
         entry.update(spec)
+        hemis = sorted(set(st["hemisphere"] for st in members))
+        entry["hemispheres"] = "".join(hemis)   # "N", "S", or "NS"
         region_index.append(entry)
         for W in WINDOWS:
             key = str(W)

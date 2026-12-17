@@ -604,6 +604,7 @@
 
   <footer>
     <p>Teletherm, from the Computational Story Lab at the University of Vermont.</p>
+    <p id="deployStamp"></p>
   </footer>
 </main>
 <div class="tip" id="tip"></div>
@@ -1537,6 +1538,9 @@
 
   applyMode(readSetting("teletherm-mode", "basic"));
   applyTheme(readSetting("teletherm-theme", "auto"));
+  d3.json("data/version.json?t=" + Math.floor(Date.now() / 600000)).then(function (v) {
+    el("deployStamp").textContent = "Site build " + v.commit + ", deployed " + v.deployed + ".";
+  }).catch(function () {});
 
   d3.json("data/summary.json?t=" + Math.floor(Date.now() / 600000)).then(function (summary) {
     state.summary = summary;
