@@ -155,11 +155,12 @@ def main():
 
     coverage = defaultdict(dict)
     years_seen = set()
+    current_year = datetime.date.today().year
     with open(os.path.join(PARSED_DIR, "coverage.csv"), newline="") as handle:
         for row in csv.DictReader(handle):
             year = int(row["year"])
-            ndays = int(row["ndays"])
-            if ndays < 365:
+            ## the calendar year in progress is not a year yet
+            if year >= current_year:
                 continue
             years_seen.add(year)
             coverage[row["id"]][(year, row["element"])] = float(row["fraction"])

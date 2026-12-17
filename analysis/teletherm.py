@@ -141,9 +141,15 @@ def load_station_daily(path):
             rows.append(row)
     if not rows:
         return None
+    ## the calendar year in progress is never complete, however many rows it
+    ## has (GHCN writes a slot for every day of a month once the month begins)
+    current_year = datetime.date.today().year
+    rows = [r for r in rows if int(r[0]) < current_year]
+    if not rows:
+        return None
     years = sorted(set(int(r[0]) for r in rows))
-    ## drop an incomplete final year: the current, still-accumulating year,
-    ## or the year a closed station stopped partway through
+    ## drop an incomplete final year: the year a closed station stopped
+    ## partway through
     last_year = years[-1]
     rows_in_last = sum(1 for r in rows if int(r[0]) == last_year)
     if rows_in_last < DAYS:
