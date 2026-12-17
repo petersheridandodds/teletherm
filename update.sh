@@ -47,7 +47,7 @@ changed=$(git diff --name-only "$before" "$after")
 
 if [[ "$1" == "--full" ]] || print -r -- "$changed" | grep -q '^data/'
 then
-    echo "parse scripts changed: reparsing"
+    echo "parse scripts changed: reparsing (long step; if this is a live SSH session, consider: nohup ./update.sh > update.log 2>&1 &)"
     (cd data && python3 parse_ghcnd_hcn.py)
     cp data/raw/ghcnd-version.txt data/parsed/ghcnd-version.txt
     changed="analysis/"
@@ -60,6 +60,7 @@ then
 fi
 if print -r -- "$changed" | grep -q 'analysis/teletherm.py\|^analysis/$'
 then
+    echo "recomputing Teletherms (long step)"
     python3 teletherm.py
 fi
 if print -r -- "$changed" | grep -q 'analysis/teletherm.py\|analysis/make_maps_json.py\|^analysis/$' || [[ ! -d ../site/data/maps ]]

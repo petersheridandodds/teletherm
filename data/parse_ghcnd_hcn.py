@@ -226,9 +226,10 @@ def main():
         long_ids = long_record_stations(os.path.join(RAW_DIR, "ghcnd-inventory.txt"), WORLD_MIN_YEARS)
         print(f"world scope: {len(long_ids)} stations with >= {WORLD_MIN_YEARS} years of TMAX and TMIN")
     stations = parse_station_roster(roster_path, coop_by_id, scope, long_ids)
-    unresolved = [s["id"] for s in stations if s["coopid"] == ""]
+    ## only US stations carry Cooperative Observer ids
+    unresolved = [s["id"] for s in stations if s["coopid"] == "" and s["id"].startswith("US")]
     if unresolved:
-        print(f"stations with no COOP id resolved: {len(unresolved)} {unresolved[:10]}")
+        print(f"US stations with no COOP id resolved: {len(unresolved)} {unresolved[:10]}")
     station_ids = set(station["id"] for station in stations)
     print(f"stations in roster ({scope}): {len(stations)}")
 
