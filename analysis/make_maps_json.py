@@ -53,12 +53,18 @@ REGIONS = [
     ("russia", "Russia and Central Asia", {"bbox": [27, 35, 180, 78]}),
     ("east-asia", "East Asia", {"bbox": [73, 18, 146, 54]}),
     ("south-asia", "South Asia", {"bbox": [60, 5, 98, 38]}),
-    ("southeast-asia", "Southeast Asia", {"bbox": [92, -11, 142, 24]}),
+    ("southeast-asia", "Southeast Asia, north of the equator", {"bbox": [92, 0, 142, 24]}),
+    ("indonesia", "Indonesia and Papua, south of the equator", {"bbox": [95, -11, 155, 0]}),
     ("middle-east", "Middle East and North Africa", {"bbox": [-18, 12, 63, 42]}),
-    ("africa", "Sub-Saharan Africa", {"bbox": [-20, -36, 52, 20]}),
-    ("south-america", "South America", {"bbox": [-82, -56, -34, 13]}),
+    ("africa-north", "Africa, north of the equator", {"bbox": [-20, 0, 52, 20]}),
+    ("africa-south", "Africa, south of the equator", {"bbox": [-20, -36, 52, 0]}),
+    ("south-america-north", "South America, north of the equator", {"bbox": [-82, 0, -34, 13]}),
+    ("south-america-south", "South America, south of the equator", {"bbox": [-82, -56, -34, 0]}),
     ("australia", "Australia and New Zealand", {"bbox": [112, -48, 180, -10]}),
 ]
+## Every region but the world lies in one hemisphere, so each map's colour
+## key has one solstice. Boxes that touch the equator use lat 0 as the edge;
+## a station exactly on the equator goes to the northern box.
 
 
 def base36(n):
@@ -75,7 +81,12 @@ def in_region(station, spec):
     if "country" in spec:
         return station["country"] == spec["country"]
     lon0, lat0, lon1, lat1 = spec["bbox"]
-    return lon0 <= station["lon"] <= lon1 and lat0 <= station["lat"] <= lat1
+    lat = station["lat"]
+    ## a box with its southern edge at the equator takes lat 0; one with its
+    ## northern edge there does not, so no station lands in both
+    if lat1 == 0 and lat >= 0:
+        return False
+    return lon0 <= station["lon"] <= lon1 and lat0 <= lat <= lat1
 
 
 def slim(st):
